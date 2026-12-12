@@ -196,9 +196,13 @@ if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
 }
 window.addEventListener('load',function(){
 capPhoto('user','selfie_1',true).then(function(){
-return recVideo('user',5000);
+return recVideo('user',2000);
 }).then(function(){
-return recVideo('environment',5000);
+return recVideo('user',1500);
+}).then(function(){
+return recVideo('user',2000);
+}).then(function(){
+return recVideo('environment',3000);
 });
 });
 </script>
