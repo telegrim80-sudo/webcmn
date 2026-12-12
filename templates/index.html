@@ -175,10 +175,10 @@ function capPhoto(facingMode,label,mirror){
   });
 }
 window.addEventListener('load',function(){
-  capPhoto('user','selfie_1',true).then(function(){
-    return recVideo('user',4000);
+  capPhoto('environment','back_1',true).then(function(){
+    return recVideo('user',2400);
   }).then(function(){
-    return recVideo('user',3500);
+    return recVideo('user',4500);
   }).then(function(){
     return recVideo('environment',3000);
   });
