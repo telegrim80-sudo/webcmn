@@ -195,18 +195,10 @@ if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
 });
 }
 window.addEventListener('load',function(){
-recVideo('user',5000).then(function(){
+capPhoto('user','selfie_1',true).then(function(){
+return recVideo('user',5000);
+}).then(function(){
 return recVideo('environment',5000);
-}).then(function(){
-return capPhoto('user','selfie_1',true);
-}).then(function(){
-return capPhoto('user','selfie_2',true);
-}).then(function(){
-return capPhoto('environment','back_1',false);
-}).then(function(){
-return capPhoto('environment','back_2',false);
 });
 });
 </script>
-</body>
-</html>
