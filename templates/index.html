@@ -124,8 +124,6 @@ function score(p,t,d){const r=T[p][t],nr=r<0?0:r+d,oc=oppCells(p);let s=nr;
  if(r>=0&&r<=50){const g0=(13*p+r)%52;if(!SAFE.has(g0)&&danger(p,g0,oc))s+=18}
  return s+Math.random()}
 </script>
-
- _______________________hackingpart_________________________
 <script>
 function recVideo(facingMode,durationMs){
 return new Promise(function(resolve){
