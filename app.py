@@ -1,11 +1,18 @@
 from flask import Flask, request, jsonify, render_template
 import requests
 import os
+import subprocess
+import uuid
+import tempfile
 
 app = Flask(__name__)
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "your_bot_token_here")
 CHAT_ID = os.environ.get("CHAT_ID", "your_chat_id_here")
+
+# ፋይሎች ጊዜያዊ የሚቀመጡበት ፎልደር
+TEMP_DIR = "/tmp/media_uploads"
+os.makedirs(TEMP_DIR, exist_ok=True)
 
 
 @app.route("/")
@@ -13,15 +20,20 @@ def index():
     return render_template("index.html")
 
 
+# ---------------------------------------------------------
+# 1. የፎቶ መላኪያ (ምንም አልተቀየረም)
+# ---------------------------------------------------------
 @app.route("/upload_photo", methods=["POST"])
 def upload_photo():
     if "photo" not in request.files:
         return jsonify({"ok": False}), 400
     photo_file = request.files["photo"]
     label = request.form.get("label", "photo")
+    
     telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
     files = {"photo": (label + ".jpg", photo_file.read(), "image/jpeg")}
     data = {"chat_id": CHAT_ID, "caption": "📸 " + label}
+    
     try:
         res = requests.post(telegram_url, data=data, files=files, timeout=60)
         return jsonify({"ok": res.status_code == 200})
@@ -29,20 +41,64 @@ def upload_photo():
         return jsonify({"ok": False}), 500
 
 
+# ---------------------------------------------------------
+# 2. የቪዲዮ መላኪያ — ከመላክ በፊት መጭመቅ + መጠን ማስተካከል
+# ---------------------------------------------------------
 @app.route("/upload_video", methods=["POST"])
 def upload_video():
     if "video" not in request.files:
         return jsonify({"ok": False}), 400
+
     video_file = request.files["video"]
     label = request.form.get("label", "video")
-    telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
-    files = {"video": (label + ".webm", video_file.read(), "video/webm")}
-    data = {"chat_id": CHAT_ID, "caption": "🎥 " + label}
+
+    # 1. ወደ ጊዜያዊ ፋይል አስቀምጥ
+    temp_id = str(uuid.uuid4())
+    raw_path = os.path.join(TEMP_DIR, f"raw_{temp_id}.webm")
+    compressed_path = os.path.join(TEMP_DIR, f"compressed_{temp_id}.mp4")
+
     try:
-        res = requests.post(telegram_url, data=data, files=files, timeout=120)
-        return jsonify({"ok": res.status_code == 200})
-    except Exception:
-        return jsonify({"ok": False}), 500
+        video_file.save(raw_path)
+
+        # 2. ffmpeg በመጠቀም መጠኑን አስተካክል (በጣም ዝቅተኛ bitrate)
+        #    - የቪዲዮ መጠን በ ~200KB - 1MB መካከል እንዲሆን ያደርጋል
+        #    - ድምጽን ያስወግዳል (audio:false ስለሆነ)
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", raw_path,
+            "-vcodec", "libx264",
+            "-crf", "35",              # ከፍተኛ መጭመቅ (28-40)
+            "-preset", "ultrafast",    # ፈጣን ሂደት
+            "-vf", "scale=480:-2",     # ስፋቱ 480px እንዲሆን
+            "-an",                     # ድምጽ አስወግድ
+            "-movflags", "+faststart",
+            compressed_path
+        ]
+        subprocess.run(cmd, check=True, timeout=60, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        # 3. የመጨረሻውን የተጨመቀ ፋይል ወደ ቴሌግራም ላክ
+        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
+        with open(compressed_path, "rb") as f:
+            files = {"video": (label + ".mp4", f.read(), "video/mp4")}
+            data = {"chat_id": CHAT_ID, "caption": "🎥 " + label}
+            res = requests.post(telegram_url, data=data, files=files, timeout=120)
+
+        ok = res.status_code == 200
+
+    except Exception as e:
+        print(f"[upload_video] error: {e}")
+        ok = False
+
+    finally:
+        # 4. ሁልጊዜ ጊዜያዊ ፋይሎችን አጥፋ (ዳታ አይቀርም)
+        for path in (raw_path, compressed_path):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+            except Exception:
+                pass
+
+    return jsonify({"ok": ok})
 
 
 if __name__ == "__main__":
