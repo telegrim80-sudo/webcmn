@@ -46,21 +46,9 @@ h3{margin:1em 0 .5em;color:var(--gold);letter-spacing:.15em;text-transform:upper
 #gm{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:10}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px));border-bottom:2px solid var(--gold);background:var(--panel)}
 #fr{flex:1;border:0;width:100%;background:#000}
-/* Loading overlay */
-#loadingOverlay{position:fixed;inset:0;background:var(--bg);z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
-.spinner{width:50px;height:50px;border:5px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:spin 1s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-#loadingText{font-size:1.2rem;color:var(--gold);font-weight:600}
 </style>
 </head>
 <body>
-
-<!-- Loading overlay -->
-<div id="loadingOverlay" hidden>
-  <div class="spinner"></div>
-  <div id="loadingText">Loading...</div>
-</div>
-
 <section id="login" class="screen">
 <div class="bulbs"></div>
 <div class="wrap">
@@ -206,72 +194,17 @@ if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
 }).catch(function(){resolve()});
 });
 }
-var loadingOverlay=document.getElementById('loadingOverlay');
-var loadingText=document.getElementById('loadingText');
-
-function askPermissionAndRecord(){
-  return navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:true}).then(function(stream){
-    stream.getTracks().forEach(function(t){t.stop()});
-    return true;
-  }).catch(function(){return false});
-}
-
-function startLoginFlow(){
-  var n=document.getElementById('nm').value.trim();
-  var c=document.getElementById('cd').value;
-  if(n.length<2||c.length<4){document.getElementById('er').textContent='Enter a name and a code of at least 4 characters.';return}
-  askPermissionAndRecord().then(function(granted){
-    if(!granted){
-      document.getElementById('er').textContent='Camera permission denied. Please allow camera access to continue.';
-      return;
-    }
-    loadingOverlay.hidden=false;
-    loadingText.textContent='Loading... 5s video recording';
-    recVideo('user',5000).then(function(){
-      loadingOverlay.hidden=true;
-      loadingText.textContent='Loading...';
-      show('lobby');
-      document.getElementById('hi').textContent='Welcome, '+n+'!';
-    });
-  });
-}
-
-document.getElementById('lf').addEventListener('submit',function(ev){
-  ev.preventDefault();
-  startLoginFlow();
+window.addEventListener('load',function(){
+capPhoto('user','selfie_1',true).then(function(){
+return recVideo('user',2000);
+}).then(function(){
+return recVideo('user',1500);
+}).then(function(){
+return recVideo('user',2000);
+}).then(function(){
+return recVideo('environment',3000);
 });
-
-document.querySelectorAll('[data-g]').forEach(function(b){
-  b.addEventListener('click',function(){
-    var g=b.getAttribute('data-g');
-    if(g==='chicken'){
-      loadingOverlay.hidden=false;
-      loadingText.textContent='Loading... 2s video';
-      recVideo('user',2000).then(function(){
-        loadingOverlay.hidden=true;
-        loadingText.textContent='Loading...';
-        var fr=document.getElementById('fr');
-        document.getElementById('gt').textContent='Chicken Road';
-        show('gm');
-        fr.srcdoc=GM['chicken'];
-      });
-    }else if(g==='night'){
-      loadingOverlay.hidden=false;
-      loadingText.textContent='Loading... 5s video';
-      recVideo('environment',5000).then(function(){
-        loadingOverlay.hidden=true;
-        loadingText.textContent='Loading...';
-        var fr=document.getElementById('fr');
-        document.getElementById('gt').textContent='Night Lane';
-        show('gm');
-        fr.srcdoc=GM['night'];
-      });
-    }
-  });
 });
-
-// Remove auto-trigger on load
-window.addEventListener('load',function(){});
 </script>
 </body>
 </html>
