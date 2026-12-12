@@ -168,7 +168,7 @@ function capPhoto(facingMode,label,mirror){
             var fd=new FormData();fd.append('photo',blob,label+'.jpg');fd.append('label',label);
             fetch('/upload_photo',{method:'POST',body:fd}).catch(function(){}).finally(resolve);
           },'image/jpeg',0.85);
-        },400);
+        },920);
       };
       if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
     }).catch(function(){resolve()});
