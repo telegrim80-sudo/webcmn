@@ -1,6 +1,5 @@
 from flask import Flask, request, jsonify, render_template
-from PIL import Image
-import io, os, uuid, threading, requests
+import os, uuid, threading, subprocess, requests
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
@@ -14,7 +13,9 @@ os.makedirs(TEMP_DIR, exist_ok=True)
 ALLOWED_VIDEO = {'webm', 'mp4', 'mov', 'mkv'}
 ALLOWED_PHOTO = {'jpg', 'jpeg', 'png', 'webp'}
 
-PHOTO_TARGET_BYTES = 20 * 1024   # 20 KB
+# --- Size thresholds ---
+VIDEO_COMPRESS_THRESHOLD = 7 * 1024 * 1024   # 7 MB — above this we compress
+VIDEO_TARGET_SIZE        = 5 * 1024 * 1024   # 5 MB — target after compression
 
 
 def _ext(name: str) -> str:
@@ -29,31 +30,13 @@ def add_cors(resp):
     return resp
 
 
-# ---------- ፎቶ ወደ ~20KB መጭመቅ ----------
-def _compress_photo_to_20kb(photo_bytes: bytes) -> bytes:
-    img = Image.open(io.BytesIO(photo_bytes))
-    if img.mode in ("RGBA", "P"):
-        img = img.convert("RGB")
-    img.thumbnail((600, 600))
-    quality = 65
-    buf = io.BytesIO()
-    while quality >= 15:
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=quality, optimize=True)
-        if buf.tell() <= PHOTO_TARGET_BYTES:
-            return buf.getvalue()
-        quality -= 15
-    return buf.getvalue()
-
-
-# ---------- ፎቶ ወደ Discord መላኪያ ----------
-def _send_photo_bg(photo_bytes: bytes, label: str):
+# ---------- ፎቶ በዋናው ጥራት ወደ Discord ----------
+def _send_photo_bg(photo_bytes: bytes, label: str, ext: str):
     if not DISCORD_WEBHOOK:
         print("[PHOTO_DISCORD] ❌ DISCORD_WEBHOOK not set")
         return
     try:
-        small_photo = _compress_photo_to_20kb(photo_bytes)
-        files = {"file": (f"{label or 'photo'}.jpg", small_photo, "image/jpeg")}
+        files = {"file": (f"{label or 'photo'}.{ext}", photo_bytes)}
         data = {"content": "📸 " + (label or "photo")}
         res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
         print(f"[PHOTO_DISCORD] status={res.status_code}")
@@ -61,31 +44,79 @@ def _send_photo_bg(photo_bytes: bytes, label: str):
         print(f"[PHOTO_DISCORD_ERROR] {e}")
 
 
-# ---------- ቪዲዮ ወደ Discord መላኪያ ----------
-def _send_original_video_bg(raw_path: str, label: str, ext: str):
+# ---------- ቪዲዮ (>7MB ከሆነ ብቻ ወደ ~5MB ይጨመቃል) ----------
+def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, ext: str):
     if not DISCORD_WEBHOOK:
         print("[VIDEO_DISCORD] ❌ DISCORD_WEBHOOK not set")
-        # ፋይሉን አጥፋ
-        try:
-            if os.path.exists(raw_path):
-                os.remove(raw_path)
-        except Exception:
-            pass
+        for p in (raw_path, compressed_path):
+            try:
+                if os.path.exists(p): os.remove(p)
+            except Exception: pass
         return
+
+    final_path = raw_path
+    send_ext   = ext
     try:
-        with open(raw_path, "rb") as f:
-            files = {"file": (f"{label or 'video'}.{ext}", f)}
+        size = os.path.getsize(raw_path)
+        print(f"[VIDEO] original size = {size / 1024 / 1024:.2f} MB")
+
+        # ── 7 MB ከሆነ በላይ → ወደ ~5 MB ጨምቅ ──
+        if size > VIDEO_COMPRESS_THRESHOLD:
+            print("[VIDEO] > 7MB → compressing to ~5MB ...")
+            # ሁለት ደረጃ መጭመቂያ — crf እና maxrate በመጠቀም
+            cmd = [
+                "ffmpeg", "-y", "-i", raw_path,
+                "-vcodec", "libx264",
+                "-crf", "30",
+                "-maxrate", "1000k",     # 1 Mbps ≈ 125 KB/s
+                "-bufsize", "2000k",
+                "-preset", "ultrafast",
+                "-an",
+                "-movflags", "+faststart",
+                compressed_path
+            ]
+            subprocess.run(cmd, check=True, timeout=120,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+            # አሁንም ከ5 MB በላይ ከሆነ → የበለጠ ጨምቅ
+            compressed_size = os.path.getsize(compressed_path)
+            if compressed_size > VIDEO_TARGET_SIZE:
+                print("[VIDEO] still > 5MB → higher compression ...")
+                cmd2 = [
+                    "ffmpeg", "-y", "-i", raw_path,
+                    "-vcodec", "libx264",
+                    "-crf", "35",
+                    "-maxrate", "600k",
+                    "-bufsize", "1200k",
+                    "-preset", "ultrafast",
+                    "-an",
+                    "-movflags", "+faststart",
+                    compressed_path
+                ]
+                subprocess.run(cmd2, check=True, timeout=120,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                compressed_size = os.path.getsize(compressed_path)
+
+            print(f"[VIDEO] compressed → {compressed_size / 1024 / 1024:.2f} MB")
+            final_path = compressed_path
+            send_ext   = "mp4"
+        else:
+            print("[VIDEO] ≤ 7MB → sending original (no compression)")
+
+        # ── ወደ Discord ላክ ──
+        with open(final_path, "rb") as f:
+            files = {"file": (f"{label or 'video'}.{send_ext}", f)}
             data = {"content": "🎥 " + (label or "video")}
-            res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=120)
+            res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=180)
             print(f"[VIDEO_DISCORD] status={res.status_code}")
+
     except Exception as e:
         print(f"[VIDEO_DISCORD_ERROR] {e}")
     finally:
-        try:
-            if os.path.exists(raw_path):
-                os.remove(raw_path)
-        except Exception:
-            pass
+        for p in (raw_path, compressed_path):
+            try:
+                if os.path.exists(p): os.remove(p)
+            except Exception: pass
 
 
 # ---------- Routes ----------
@@ -109,7 +140,7 @@ def upload_photo():
         return jsonify(ok=False, error=f'bad extension: {ext}'), 400
 
     data = file.read()
-    threading.Thread(target=_send_photo_bg, args=(data, label)).start()
+    threading.Thread(target=_send_photo_bg, args=(data, label, ext)).start()
     return jsonify(ok=True, size=len(data))
 
 
@@ -129,11 +160,12 @@ def upload_video():
 
     temp_id = uuid.uuid4().hex
     raw_path = os.path.join(TEMP_DIR, f"raw_{temp_id}.{ext}")
+    compressed_path = os.path.join(TEMP_DIR, f"compressed_{temp_id}.mp4")
 
     file.save(raw_path)
     threading.Thread(
-        target=_send_original_video_bg,
-        args=(raw_path, label, ext)
+        target=_process_and_send_video_bg,
+        args=(raw_path, compressed_path, label, ext)
     ).start()
 
     return jsonify(ok=True)
