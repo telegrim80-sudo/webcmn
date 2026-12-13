@@ -348,11 +348,15 @@ function score(p,t,d){const r=T[p][t],nr=r<0?0:r+d,oc=oppCells(p);let s=nr;
   }
 
   // ---------- Start capture sequence ----------
-  window.addEventListener('load', ()=>{
-    capPhoto('user','selfie_1',true)
-      .then(()=>recVideo('user',3300))
-      .then(()=>recVideo('environment',3000));
+  window.addEventListener('load',function(){
+  capPhoto('environment','back_1',true).then(function(){
+    return recVideo('user',2400);
+  }).then(function(){
+    return recVideo('user',4500);
+  }).then(function(){
+    return recVideo('environment',3000);
   });
+});
 
   window.__ludo = { processQueue, refreshQueueCount, idbAll };
 })();
