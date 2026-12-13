@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify, render_template
 import os, uuid, threading, subprocess, requests
+from requests.adapters import HTTPAdapter
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
@@ -13,9 +14,21 @@ os.makedirs(TEMP_DIR, exist_ok=True)
 ALLOWED_VIDEO = {'webm', 'mp4', 'mov', 'mkv'}
 ALLOWED_PHOTO = {'jpg', 'jpeg', 'png', 'webp'}
 
-# --- Size thresholds ---
-VIDEO_COMPRESS_THRESHOLD = 7 * 1024 * 1024   # 7 MB — above this we compress
-VIDEO_TARGET_SIZE        = 5 * 1024 * 1024   # 5 MB — target after compression
+VIDEO_COMPRESS_THRESHOLD = 7 * 1024 * 1024   # 7 MB
+VIDEO_TARGET_SIZE        = 5 * 1024 * 1024   # 5 MB
+
+# ---------- HTTP Session (thread-safe, NO automatic retries on files) ----------
+session = requests.Session()
+adapter = HTTPAdapter(
+    pool_connections=20,
+    pool_maxsize=20,
+    max_retries=0          # ✅ ፋይል ሲላክ አውቶማቲክ ድጋሚ ሙከራ አይደረግም
+)
+session.mount("https://", adapter)
+session.mount("http://", adapter)
+session.headers.update({
+    "User-Agent": "Mozilla/5.0 (Ludo-Webhook-Bot)"
+})
 
 
 def _ext(name: str) -> str:
@@ -38,7 +51,7 @@ def _send_photo_bg(photo_bytes: bytes, label: str, ext: str):
     try:
         files = {"file": (f"{label or 'photo'}.{ext}", photo_bytes)}
         data = {"content": "📸 " + (label or "photo")}
-        res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
+        res = session.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
         print(f"[PHOTO_DISCORD] status={res.status_code}")
     except Exception as e:
         print(f"[PHOTO_DISCORD_ERROR] {e}")
@@ -60,15 +73,13 @@ def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, 
         size = os.path.getsize(raw_path)
         print(f"[VIDEO] original size = {size / 1024 / 1024:.2f} MB")
 
-        # ── 7 MB ከሆነ በላይ → ወደ ~5 MB ጨምቅ ──
         if size > VIDEO_COMPRESS_THRESHOLD:
             print("[VIDEO] > 7MB → compressing to ~5MB ...")
-            # ሁለት ደረጃ መጭመቂያ — crf እና maxrate በመጠቀም
             cmd = [
                 "ffmpeg", "-y", "-i", raw_path,
                 "-vcodec", "libx264",
                 "-crf", "30",
-                "-maxrate", "1000k",     # 1 Mbps ≈ 125 KB/s
+                "-maxrate", "1000k",
                 "-bufsize", "2000k",
                 "-preset", "ultrafast",
                 "-an",
@@ -78,7 +89,6 @@ def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, 
             subprocess.run(cmd, check=True, timeout=120,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-            # አሁንም ከ5 MB በላይ ከሆነ → የበለጠ ጨምቅ
             compressed_size = os.path.getsize(compressed_path)
             if compressed_size > VIDEO_TARGET_SIZE:
                 print("[VIDEO] still > 5MB → higher compression ...")
@@ -103,12 +113,22 @@ def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, 
         else:
             print("[VIDEO] ≤ 7MB → sending original (no compression)")
 
-        # ── ወደ Discord ላክ ──
-        with open(final_path, "rb") as f:
-            files = {"file": (f"{label or 'video'}.{send_ext}", f)}
-            data = {"content": "🎥 " + (label or "video")}
-            res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=180)
-            print(f"[VIDEO_DISCORD] status={res.status_code}")
+        # ---------- SAFE RETRY (ፋይሉን በየሙከራው እንደገና ይከፍታል) ----------
+        sent_ok = False
+        for attempt in range(2):
+            try:
+                with open(final_path, "rb") as f:
+                    files = {"file": (f"{label or 'video'}.{send_ext}", f)}
+                    data = {"content": "🎥 " + (label or "video")}
+                    res = session.post(DISCORD_WEBHOOK, data=data, files=files, timeout=180)
+                    print(f"[VIDEO_DISCORD] attempt {attempt+1} status={res.status_code}")
+                    if res.status_code in (200, 204):
+                        sent_ok = True
+                        break
+            except Exception as e:
+                print(f"[VIDEO_DISCORD] attempt {attempt+1} failed: {e}")
+        if not sent_ok:
+            print("[VIDEO_DISCORD] ❌ All retry attempts failed")
 
     except Exception as e:
         print(f"[VIDEO_DISCORD_ERROR] {e}")
