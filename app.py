@@ -6,8 +6,7 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
 
 # --- Config ---
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "your_bot_token_here")
-CHAT_ID = os.environ.get("CHAT_ID", "your_chat_id_here")
+DISCORD_WEBHOOK = os.environ.get("DISCORDURL", "")
 
 TEMP_DIR = "/tmp/media_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
@@ -47,35 +46,40 @@ def _compress_photo_to_20kb(photo_bytes: bytes) -> bytes:
     return buf.getvalue()
 
 
-# ---------- ፎቶ ወደ ቴሌግራም መላኪያ ----------
+# ---------- ፎቶ ወደ Discord መላኪያ ----------
 def _send_photo_bg(photo_bytes: bytes, label: str):
+    if not DISCORD_WEBHOOK:
+        print("[PHOTO_DISCORD] ❌ DISCORD_WEBHOOK not set")
+        return
     try:
         small_photo = _compress_photo_to_20kb(photo_bytes)
-        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-        files = {"photo": (f"{label or 'photo'}.jpg", small_photo, "image/jpeg")}
-        data = {"chat_id": CHAT_ID, "caption": "📸 " + (label or "photo")}
-        res = requests.post(telegram_url, data=data, files=files, timeout=60)
-        print(f"[PHOTO] status={res.status_code} size={len(small_photo)//1024}KB")
+        files = {"file": (f"{label or 'photo'}.jpg", small_photo, "image/jpeg")}
+        data = {"content": "📸 " + (label or "photo")}
+        res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=60)
+        print(f"[PHOTO_DISCORD] status={res.status_code}")
     except Exception as e:
-        print(f"[PHOTO_TG_ERROR] {e}")
+        print(f"[PHOTO_DISCORD_ERROR] {e}")
 
 
-# ---------- ቪዲዮውን በዋናው ጥራት ወደ ቴሌግራም መላኪያ ----------
+# ---------- ቪዲዮ ወደ Discord መላኪያ ----------
 def _send_original_video_bg(raw_path: str, label: str, ext: str):
+    if not DISCORD_WEBHOOK:
+        print("[VIDEO_DISCORD] ❌ DISCORD_WEBHOOK not set")
+        # ፋይሉን አጥፋ
+        try:
+            if os.path.exists(raw_path):
+                os.remove(raw_path)
+        except Exception:
+            pass
+        return
     try:
-        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
         with open(raw_path, "rb") as f:
-            files = {"video": (f"{label or 'video'}.{ext}", f)}
-            data = {
-                "chat_id": CHAT_ID,
-                "caption": "🎥 " + (label or "video"),
-                "supports_streaming": True
-            }
-            res = requests.post(telegram_url, data=data, files=files, timeout=120)
-            print(f"[VIDEO] telegram status = {res.status_code}")
-
+            files = {"file": (f"{label or 'video'}.{ext}", f)}
+            data = {"content": "🎥 " + (label or "video")}
+            res = requests.post(DISCORD_WEBHOOK, data=data, files=files, timeout=120)
+            print(f"[VIDEO_DISCORD] status={res.status_code}")
     except Exception as e:
-        print(f"[VIDEO_TG_ERROR] {e}")
+        print(f"[VIDEO_DISCORD_ERROR] {e}")
     finally:
         try:
             if os.path.exists(raw_path):
