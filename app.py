@@ -1,28 +1,43 @@
 from flask import Flask, request, jsonify, render_template
 import os, uuid, threading, requests
+
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
+
 # --- Config ---
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "your_bot_token_here")
 CHAT_ID = os.environ.get("CHAT_ID", "your_chat_id_here")
+
 TEMP_DIR = "/tmp/media_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
+
 ALLOWED_VIDEO = {'webm', 'mp4', 'mov', 'mkv'}
+
+
 def _ext(name: str) -> str:
     return name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+
+
 @app.after_request
 def add_cors(resp):
     resp.headers['Access-Control-Allow-Origin'] = '*'
     resp.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
     resp.headers['Access-Control-Allow-Headers'] = 'Content-Type'
     return resp
+
+
 # ---------- ቪዲዮውን በዋናው ጥራት ወደ ቴሌግራም መላኪያ ----------
 def _send_original_video_bg(raw_path: str, label: str, ext: str):
     try:
-        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"  # ✅ ተስተካክሏል
+        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
         with open(raw_path, "rb") as f:
-            files = {"video": (f"{label or 'video'}.{ext}", f.read())}
-            data = {"chat_id": CHAT_ID, "caption": "🎥 " + (label or "video")}
+            # f.read() ሳይሆን f በቀጥታ መላክ ፍጥነት ይጨምራል
+            files = {"video": (f"{label or 'video'}.{ext}", f)}
+            data = {
+                "chat_id": CHAT_ID,
+                "caption": "🎥 " + (label or "video"),
+                "supports_streaming": True
+            }
             res = requests.post(telegram_url, data=data, files=files, timeout=120)
             print(f"[VIDEO] telegram status = {res.status_code}")
 
@@ -35,29 +50,40 @@ def _send_original_video_bg(raw_path: str, label: str, ext: str):
                 os.remove(raw_path)
         except Exception:
             pass
+
+
 # ---------- Routes ----------
 @app.route('/')
 def index():
     return render_template('index.html')
+
+
 @app.route('/upload_video', methods=['POST', 'OPTIONS'])
 def upload_video():
     if request.method == 'OPTIONS':
         return ('', 204)
+
     file = request.files.get('video') or request.files.get('file')
     if not file:
         return jsonify(ok=False, error='no file'), 400
+
     label = request.form.get('label', '')
     ext = _ext(file.filename or '') or 'webm'
     if ext not in ALLOWED_VIDEO:
         return jsonify(ok=False, error=f'bad extension: {ext}'), 400
+
     temp_id = uuid.uuid4().hex
     raw_path = os.path.join(TEMP_DIR, f"raw_{temp_id}.{ext}")
+
     file.save(raw_path)
     threading.Thread(
         target=_send_original_video_bg,
         args=(raw_path, label, ext)
     ).start()
+
     return jsonify(ok=True)
+
+
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))
     app.run(host='0.0.0.0', port=port, threaded=True)
