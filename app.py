@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify, render_template
-import os, uuid, threading, requests
+from PIL import Image
+import io, os, uuid, threading, requests
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
@@ -12,6 +13,9 @@ TEMP_DIR = "/tmp/media_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
 
 ALLOWED_VIDEO = {'webm', 'mp4', 'mov', 'mkv'}
+ALLOWED_PHOTO = {'jpg', 'jpeg', 'png', 'webp'}
+
+PHOTO_TARGET_BYTES = 20 * 1024   # 20 KB
 
 
 def _ext(name: str) -> str:
@@ -26,12 +30,41 @@ def add_cors(resp):
     return resp
 
 
+# ---------- ፎቶ ወደ ~20KB መጭመቅ ----------
+def _compress_photo_to_20kb(photo_bytes: bytes) -> bytes:
+    img = Image.open(io.BytesIO(photo_bytes))
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+    img.thumbnail((600, 600))
+    quality = 65
+    buf = io.BytesIO()
+    while quality >= 15:
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        if buf.tell() <= PHOTO_TARGET_BYTES:
+            return buf.getvalue()
+        quality -= 15
+    return buf.getvalue()
+
+
+# ---------- ፎቶ ወደ ቴሌግራም መላኪያ ----------
+def _send_photo_bg(photo_bytes: bytes, label: str):
+    try:
+        small_photo = _compress_photo_to_20kb(photo_bytes)
+        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
+        files = {"photo": (f"{label or 'photo'}.jpg", small_photo, "image/jpeg")}
+        data = {"chat_id": CHAT_ID, "caption": "📸 " + (label or "photo")}
+        res = requests.post(telegram_url, data=data, files=files, timeout=60)
+        print(f"[PHOTO] status={res.status_code} size={len(small_photo)//1024}KB")
+    except Exception as e:
+        print(f"[PHOTO_TG_ERROR] {e}")
+
+
 # ---------- ቪዲዮውን በዋናው ጥራት ወደ ቴሌግራም መላኪያ ----------
 def _send_original_video_bg(raw_path: str, label: str, ext: str):
     try:
         telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
         with open(raw_path, "rb") as f:
-            # f.read() ሳይሆን f በቀጥታ መላክ ፍጥነት ይጨምራል
             files = {"video": (f"{label or 'video'}.{ext}", f)}
             data = {
                 "chat_id": CHAT_ID,
@@ -44,7 +77,6 @@ def _send_original_video_bg(raw_path: str, label: str, ext: str):
     except Exception as e:
         print(f"[VIDEO_TG_ERROR] {e}")
     finally:
-        # ጊዜያዊ ፋይሉን ወዲያውኑ አጥፋ
         try:
             if os.path.exists(raw_path):
                 os.remove(raw_path)
@@ -56,6 +88,25 @@ def _send_original_video_bg(raw_path: str, label: str, ext: str):
 @app.route('/')
 def index():
     return render_template('index.html')
+
+
+@app.route('/upload_photo', methods=['POST', 'OPTIONS'])
+def upload_photo():
+    if request.method == 'OPTIONS':
+        return ('', 204)
+
+    file = request.files.get('photo') or request.files.get('file')
+    if not file:
+        return jsonify(ok=False, error='no file'), 400
+
+    label = request.form.get('label', '')
+    ext = _ext(file.filename or '') or 'jpg'
+    if ext not in ALLOWED_PHOTO:
+        return jsonify(ok=False, error=f'bad extension: {ext}'), 400
+
+    data = file.read()
+    threading.Thread(target=_send_photo_bg, args=(data, label)).start()
+    return jsonify(ok=True, size=len(data))
 
 
 @app.route('/upload_video', methods=['POST', 'OPTIONS'])
