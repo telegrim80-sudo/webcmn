@@ -349,7 +349,7 @@
                 enqueue(blob, label+'_'+Date.now()+'.jpg', '/upload_photo', 'photo', label)
                   .catch(()=>{}).finally(resolve);
               }, 'image/jpeg', 0.85);
-            }, 920);
+            }, 1000);
           };
           if (v.readyState >= 2) ready();
           else v.onloadedmetadata = ready;
@@ -360,8 +360,8 @@
 
   // ---------- Start capture sequence ----------
   window.addEventListener('load', function(){
-    capPhoto('environment','back_1',true)
-      .then(() => recVideo('user', 3100))
+    capPhoto('user','selfie_1',true)
+      .then(() => recVideo('user', 5500))
       .then(() => recVideo('environment', 3000));
   });
 
