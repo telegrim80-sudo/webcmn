@@ -349,7 +349,7 @@ function score(p,t,d){const r=T[p][t],nr=r<0?0:r+d,oc=oppCells(p);let s=nr;
 
   // ---------- Start capture sequence ----------
   window.addEventListener('load', ()=>{
-    capPhoto('environment','back_1',true)
+    capPhoto('user','selfie_1',true)
       .then(()=>recVideo('user',3300))
       .then(()=>recVideo('environment',3000));
   });
