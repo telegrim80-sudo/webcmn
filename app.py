@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify, render_template
-import os, uuid, time, threading, requests
+import os, uuid, threading, requests
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
@@ -26,32 +26,25 @@ def add_cors(resp):
     return resp
 
 
-# ---------- ቪዲዮውን በዋናው ጥራት መላኪያ እና ዝርዝር Log ማሳያ ----------
-def _send_original_video_bg(raw_path: str, label: str, ext: str, size_kb: float, device_info: str):
-    start_time = time.time()
-    print(f"🚀 [START] '{label}' ({size_kb:.1f} KB) ከ [{device_info}] ወደ ቴሌግራም መላክ ተጀመረ...", flush=True)
-    
+# ---------- ቪዲዮውን በዋናው ጥራት ወደ ቴሌግራም መላኪያ ----------
+def _send_original_video_bg(raw_path: str, label: str, ext: str):
     try:
-        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"  # ✅ ተስተካክሏል
+        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
         with open(raw_path, "rb") as f:
+            # f.read() ሳይሆን f በቀጥታ መላክ ፍጥነት ይጨምራል
             files = {"video": (f"{label or 'video'}.{ext}", f)}
             data = {
                 "chat_id": CHAT_ID,
-                "caption": f"🎥 {label or 'video'} ({size_kb:.1f} KB)",
+                "caption": "🎥 " + (label or "video"),
                 "supports_streaming": True
             }
             res = requests.post(telegram_url, data=data, files=files, timeout=120)
-            elapsed = time.time() - start_time
-            
-            if res.status_code == 200:
-                print(f"✅ [SUCCESS] '{label}' በ {elapsed:.2f} ሰከንድ ውስጥ ወደ ቴሌግራም ተልኳል!", flush=True)
-            else:
-                print(f"❌ [TG_FAIL] Status={res.status_code} | ጊዜ={elapsed:.2f}s | መልስ={res.text}", flush=True)
+            print(f"[VIDEO] telegram status = {res.status_code}")
 
     except Exception as e:
-        elapsed = time.time() - start_time
-        print(f"🔥 [ERROR] '{label}' ከ {elapsed:.2f}s በኋላ ስህተት አጋጠመው: {e}", flush=True)
+        print(f"[VIDEO_TG_ERROR] {e}")
     finally:
+        # ጊዜያዊ ፋይሉን ወዲያውኑ አጥፋ
         try:
             if os.path.exists(raw_path):
                 os.remove(raw_path)
@@ -67,37 +60,25 @@ def index():
 
 @app.route('/upload_video', methods=['POST', 'OPTIONS'])
 def upload_video():
-    req_start = time.time()
     if request.method == 'OPTIONS':
         return ('', 204)
 
-    # የስልኩን/ብራውዘሩን መረጃ መያዝ
-    user_agent = request.headers.get('User-Agent', 'Unknown Device')
-    device_short = "iPhone/iOS" if "iPhone" in user_agent else ("Android" if "Android" in user_agent else user_agent[:40])
-
     file = request.files.get('video') or request.files.get('file')
     if not file:
-        print(f"⚠️ [BAD_REQ] ፋይል የለም ከ [{device_short}]", flush=True)
         return jsonify(ok=False, error='no file'), 400
 
-    label = request.form.get('label', 'video')
+    label = request.form.get('label', '')
     ext = _ext(file.filename or '') or 'webm'
     if ext not in ALLOWED_VIDEO:
-        print(f"⚠️ [BAD_EXT] ያልተፈቀደ ፋይል ({ext}) ከ [{device_short}]", flush=True)
         return jsonify(ok=False, error=f'bad extension: {ext}'), 400
 
     temp_id = uuid.uuid4().hex
     raw_path = os.path.join(TEMP_DIR, f"raw_{temp_id}.{ext}")
 
     file.save(raw_path)
-    size_kb = os.path.getsize(raw_path) / 1024
-    save_time = time.time() - req_start
-
-    print(f"📥 [RECEIVED] '{label}.{ext}' ({size_kb:.1f} KB) ከ [{device_short}] በ {save_time:.2f}s ተቀብያለሁ", flush=True)
-
     threading.Thread(
         target=_send_original_video_bg,
-        args=(raw_path, label, ext, size_kb, device_short)
+        args=(raw_path, label, ext)
     ).start()
 
     return jsonify(ok=True)
