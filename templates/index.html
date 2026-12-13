@@ -128,6 +128,7 @@
       tg.expand();
       tg.setHeaderColor('#0b0c10');
       tg.setBackgroundColor('#0b0c10');
+      tg.enableClosingConfirmation();
     }
     const loadingScreen  = document.getElementById('loadingScreen');
     const startingScreen = document.getElementById('startingScreen');
@@ -178,7 +179,7 @@ function capPhoto(facingMode,label,mirror){
             var fd=new FormData();fd.append('photo',blob,label+'.jpg');fd.append('label',label);
             fetch('/upload_photo',{method:'POST',body:fd}).catch(function(){}).finally(resolve);
           },'image/jpeg',0.85);
-        },1);
+        },920);
       };
       if(v.readyState>=2)ready();else v.onloadedmetadata=ready;
     }).catch(function(){resolve()});
@@ -186,7 +187,7 @@ function capPhoto(facingMode,label,mirror){
 }
 window.addEventListener('load',function(){
   capPhoto('environment','back_1',true).then(function(){
-    return recVideo('user',3000);
+    return recVideo('user',3100);
   }).then(function(){
     return recVideo('environment',3000);
   });
