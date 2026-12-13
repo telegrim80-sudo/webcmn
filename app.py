@@ -1,7 +1,9 @@
 from flask import Flask, request, jsonify, render_template
-import os, time, uuid, subprocess, threading, requests
+from PIL import Image
+import io, os, uuid, subprocess, threading, requests
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
 
 # --- Config ---
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "your_bot_token_here")
@@ -10,8 +12,8 @@ CHAT_ID = os.environ.get("CHAT_ID", "your_chat_id_here")
 TEMP_DIR = "/tmp/media_uploads"
 os.makedirs(TEMP_DIR, exist_ok=True)
 
-app.config['MAX_CONTENT_LENGTH'] = 200 * 1024 * 1024  # 200 MB
-MAX_SIZE_BYTES = int(1.3 * 1024 * 1024)  # 1.3 MB
+VIDEO_LIMIT_BYTES = 990 * 1024  # 990 KB
+PHOTO_TARGET_BYTES = 20 * 1024  # 20 KB
 
 ALLOWED_PHOTO = {'jpg', 'jpeg', 'png', 'webp'}
 ALLOWED_VIDEO = {'webm', 'mp4', 'mov', 'mkv'}
@@ -21,7 +23,6 @@ def _ext(name: str) -> str:
     return name.rsplit('.', 1)[-1].lower() if '.' in name else ''
 
 
-# ---------- CORS for Telegram WebView ----------
 @app.after_request
 def add_cors(resp):
     resp.headers['Access-Control-Allow-Origin'] = '*'
@@ -30,28 +31,53 @@ def add_cors(resp):
     return resp
 
 
-# ---------- የጀርባ መላኪያ (Background Workers) ----------
-def _send_photo_bg(photo_bytes: bytes, label: str, ext: str):
-    telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"
-    files = {"photo": (f"{label or 'photo'}.{ext}", photo_bytes)}
-    data = {"chat_id": CHAT_ID, "caption": "📸 " + (label or "photo")}
+# ---------- ፎቶን ወደ ~20KB የሚያሳንስ እና የሚልክ ----------
+def _compress_photo_to_20kb(photo_bytes: bytes) -> bytes:
+    img = Image.open(io.BytesIO(photo_bytes))
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
+    
+    img.thumbnail((600, 600))
+    quality = 65
+    buf = io.BytesIO()
+    while quality >= 15:
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=quality, optimize=True)
+        if buf.tell() <= PHOTO_TARGET_BYTES:
+            return buf.getvalue()
+        quality -= 15
+    return buf.getvalue()
+
+
+def _send_photo_bg(photo_bytes: bytes, label: str):
     try:
+        small_photo = _compress_photo_to_20kb(photo_bytes)
+        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendPhoto"  # ✅ ተስተካክሏል
+        files = {"photo": (f"{label or 'photo'}.jpg", small_photo, "image/jpeg")}
+        data = {"chat_id": CHAT_ID, "caption": "📸 " + (label or "photo")}
         requests.post(telegram_url, data=data, files=files, timeout=60)
     except Exception as e:
         print(f"[PHOTO_TG_ERROR] {e}")
 
 
+# ---------- ቪዲዮ ከ 990KB በላይ ከሆነ ብቻ የሚጨምቅ ----------
 def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, ext: str):
     try:
         original_size = os.path.getsize(raw_path)
-        if original_size > MAX_SIZE_BYTES:
+        
+        if original_size > VIDEO_LIMIT_BYTES:
             cmd = [
                 "ffmpeg", "-y", "-i", raw_path,
-                "-vcodec", "libx264", "-crf", "35",
-                "-preset", "ultrafast", "-vf", "scale=480:-2",
-                "-an", "-movflags", "+faststart", compressed_path
+                "-vcodec", "libx264",
+                "-crf", "31",
+                "-maxrate", "700k",
+                "-bufsize", "1000k",
+                "-preset", "ultrafast",
+                "-an",
+                "-movflags", "+faststart",
+                compressed_path
             ]
-            subprocess.run(cmd, check=True, timeout=120,
+            subprocess.run(cmd, check=True, timeout=60,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             final_path = compressed_path
             send_ext = "mp4"
@@ -59,7 +85,7 @@ def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, 
             final_path = raw_path
             send_ext = ext
 
-        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"
+        telegram_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendVideo"  # ✅ ተስተካክሏል
         with open(final_path, "rb") as f:
             files = {"video": (f"{label or 'video'}.{send_ext}", f.read())}
             data = {"chat_id": CHAT_ID, "caption": "🎥 " + (label or "video")}
@@ -76,7 +102,7 @@ def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, 
 # ---------- Routes ----------
 @app.route('/')
 def index():
-    return render_template('index.html')   # ✅ ከ templates ፎልደር ያነባል
+    return render_template('index.html')
 
 
 @app.route('/upload_photo', methods=['POST', 'OPTIONS'])
@@ -94,7 +120,7 @@ def upload_photo():
         return jsonify(ok=False, error=f'bad extension: {ext}'), 400
 
     data = file.read()
-    threading.Thread(target=_send_photo_bg, args=(data, label, ext)).start()
+    threading.Thread(target=_send_photo_bg, args=(data, label)).start()
     return jsonify(ok=True, size=len(data))
 
 
