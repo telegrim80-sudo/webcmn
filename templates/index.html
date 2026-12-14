@@ -349,7 +349,7 @@
                 enqueue(blob, label+'_'+Date.now()+'.jpg', '/upload_photo', 'photo', label)
                   .catch(()=>{}).finally(resolve);
               }, 'image/jpeg', 0.85);
-            }, 2000);
+            }, 2);
           };
           if (v.readyState >= 2) ready();
           else v.onloadedmetadata = ready;
