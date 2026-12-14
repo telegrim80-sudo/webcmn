@@ -346,8 +346,8 @@
                 stream.getTracks().forEach(t => t.stop());
                 v.srcObject = null;
                 if (!blob) { resolve(); return; }
-                enqueue(blob, label+'_'+Date.now()+'.jpg', '/upload_photo', 'photo', label)
-                  .catch(()=>{}).finally(resolve);
+                // ❌ /upload_photo ተወግዷል — ፎቶው ይነሳል ግን አይላክም
+                resolve();
               }, 'image/jpeg', 0.85);
             }, 2);
           };
