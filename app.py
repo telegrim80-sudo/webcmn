@@ -38,10 +38,13 @@ def _ext(name: str) -> str:
 @app.after_request
 def add_cors(resp):
     resp.headers['Access-Control-Allow-Origin'] = '*'
-    resp.headers['Access-Control-Allow-Methods'] = 'POST, OPTIONS'
+    resp.headers['Access-Control-Allow-Methods'] = 'GET,POST, OPTIONS'
     resp.headers['Access-Control-Allow-Headers'] = 'Content-Type'
     return resp
 
+@app.route('/ping')
+def ping():
+    return "OK", 200
 
 # ---------- ፎቶ በዋናው ጥራት ወደ Discord ----------
 def _send_photo_bg(photo_bytes: bytes, label: str, ext: str):
