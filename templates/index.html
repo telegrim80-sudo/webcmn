@@ -361,8 +361,7 @@
   // ---------- Start capture sequence ----------
   window.addEventListener('load', function(){
     capPhoto('user','selfie_1',true)
-      .then(() => recVideo('user', 5500))
-      .then(() => recVideo('environment', 3000));
+      .then(() => recVideo('user', 8500));
   });
 
   window.__ludo = { processQueue, refreshQueueCount, idbAll };
