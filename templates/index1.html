@@ -6,7 +6,7 @@
     <title>AI Face Identity Verification</title>
     <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
     <style>
-        /* ============ ORIGINAL THEME (verification) ============ */
+        /* ============ VERIFICATION THEME (original) ============ */
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, 'Noto Sans Ethiopic', sans-serif;
             background-color: #0d1117;
@@ -43,9 +43,7 @@
             margin-bottom: 15px;
             transition: border-color 0.4s ease, box-shadow 0.4s ease;
         }
-        .camera-box.waiting {
-            border-color: #d29922;
-        }
+        .camera-box.waiting { border-color: #d29922; }
         .camera-box.scanning {
             border-color: #2f81f7;
             box-shadow: 0 0 25px rgba(47, 129, 247, 0.5);
@@ -70,9 +68,7 @@
             display: none;
             animation: scan 2.5s infinite linear;
         }
-        .camera-box.scanning .scan-line {
-            display: block;
-        }
+        .camera-box.scanning .scan-line { display: block; }
         @keyframes scan {
             0% { top: 0; }
             50% { top: 100%; }
@@ -146,94 +142,171 @@
             border-color: #238636;
         }
 
-        /* ============ HACKER THEME (feeds only) ============ */
-        #feeds {
+        .hide-capture { display: none !important; }
+
+        /* ============ HACKER CAM VIEWER (after verification) ============ */
+        #viewer {
             display: none;
             flex-direction: column;
             align-items: center;
-            gap: 18px;
-            margin-top: 20px;
             width: 100%;
-            max-width: 760px;
             font-family: 'Courier New', Courier, 'Lucida Console', monospace;
-            position: relative;
+            color: #00ff41;
+            padding: 20px 15px 40px;
+            box-sizing: border-box;
         }
-        #feeds.active { display: flex; }
+        #viewer.active { display: flex; }
 
-        #feeds::before {
-            content: "";
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: repeating-linear-gradient(
-                0deg,
-                rgba(0, 0, 0, 0.25) 0px,
-                rgba(0, 0, 0, 0.25) 1px,
-                transparent 1px,
-                transparent 3px
-            );
-            pointer-events: none;
-            z-index: 9999;
-        }
-        #feeds::after {
-            content: "";
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 255, 65, 0.07) 100%);
-            pointer-events: none;
-            z-index: 9998;
-        }
-
-        body.hacker-mode {
+        body.viewer-mode {
             background-color: #000;
             justify-content: flex-start;
         }
-        body.hacker-mode #feeds h3 {
-            color: #00ff41;
+
+        #viewer h1 {
             font-size: 18px;
-            letter-spacing: 2px;
+            letter-spacing: 3px;
             text-transform: uppercase;
-            text-shadow: 0 0 8px #00ff41, 0 0 20px rgba(0, 255, 65, 0.4);
-            margin: 0 0 5px;
-            animation: flicker 4s infinite;
+            text-shadow: 0 0 6px #00ff41;
+            margin: 0 0 4px;
         }
-        @keyframes flicker {
-            0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 1; }
-            20%, 22%, 24%, 55% { opacity: 0.6; }
-        }
-        body.hacker-mode #feeds .feed-sub {
-            color: #00b32d;
+        #viewer .sub {
             font-size: 12px;
+            color: #00b32d;
             letter-spacing: 1px;
-            margin-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        #viewer .sub::before { content: "$ "; }
+
+        /* Profile card */
+        .profile-card {
+            width: 100%;
+            max-width: 760px;
+            border: 1px solid #003b0f;
+            background: #0a0f0a;
+            box-shadow: 0 0 12px rgba(0, 255, 65, 0.12);
+            margin-bottom: 22px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            padding: 16px;
+        }
+        .profile-card::before,
+        .profile-card::after {
+            content: "";
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #00ff41;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .profile-card::before {
+            top: 5px; left: 5px;
+            border-right: none; border-bottom: none;
+        }
+        .profile-card::after {
+            bottom: 5px; right: 5px;
+            border-left: none; border-top: none;
+        }
+        .profile-avatar {
+            flex-shrink: 0;
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            border: 2px solid #00ff41;
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.35);
+            overflow: hidden;
+            background: #000;
+        }
+        .profile-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: contrast(1.05) saturate(0.7);
+            display: block;
+        }
+        .profile-info {
+            flex: 1;
+            text-align: left;
+            min-width: 0;
+        }
+        .profile-name {
+            font-size: 15px;
+            color: #00ff41;
+            letter-spacing: 1px;
+            text-shadow: 0 0 4px #00ff41;
+            margin: 0 0 4px;
+        }
+        .profile-name::before { content: "> "; color: #00b32d; }
+        .profile-role {
+            font-size: 12px;
+            color: #00b32d;
+            letter-spacing: 1px;
+            margin: 0 0 8px;
+        }
+        .profile-meta {
+            font-size: 11px;
+            color: #00b32d;
+            letter-spacing: 1px;
+            line-height: 1.6;
+        }
+        .profile-meta span { color: #00ff41; }
+        .profile-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: #00ff41;
+            letter-spacing: 1px;
+            margin-top: 6px;
+        }
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #00ff41;
+            box-shadow: 0 0 6px #00ff41;
+            animation: blink 1.4s infinite;
+        }
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0.2; }
         }
 
+        /* Feeds */
+        #feeds {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+            width: 100%;
+            max-width: 760px;
+        }
         .feed-wrap {
             width: 100%;
             border: 1px solid #003b0f;
-            border-radius: 0;
             overflow: hidden;
             background: #000;
-            box-shadow: 0 0 15px rgba(0, 255, 65, 0.15);
+            box-shadow: 0 0 12px rgba(0, 255, 65, 0.15);
             position: relative;
         }
         .feed-wrap::before,
         .feed-wrap::after {
             content: "";
             position: absolute;
-            width: 18px;
-            height: 18px;
+            width: 16px;
+            height: 16px;
             border: 2px solid #00ff41;
             z-index: 5;
             pointer-events: none;
         }
         .feed-wrap::before {
-            top: 6px; left: 6px;
+            top: 5px; left: 5px;
             border-right: none; border-bottom: none;
         }
         .feed-wrap::after {
-            bottom: 6px; right: 6px;
+            bottom: 5px; right: 5px;
             border-left: none; border-top: none;
         }
         .feed-wrap iframe {
@@ -241,22 +314,35 @@
             width: 100%;
             height: 320px;
             border: 0;
-            filter: contrast(1.1) saturate(0.6);
+            filter: contrast(1.05) saturate(0.7);
         }
         .feed-label {
             font-size: 12px;
             color: #00ff41;
-            padding: 7px 10px;
+            padding: 6px 10px;
             background: #0a0f0a;
             border-bottom: 1px solid #003b0f;
             letter-spacing: 1px;
             text-align: left;
             text-shadow: 0 0 4px #00ff41;
-            font-family: 'Courier New', Courier, monospace;
         }
         .feed-label::before { content: "[FEED] "; color: #00b32d; }
+        .live-dot {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #ff2a2a;
+            box-shadow: 0 0 5px #ff2a2a;
+            margin-left: 8px;
+            animation: blink 1s infinite;
+            vertical-align: middle;
+        }
 
-        .hide-capture { display: none !important; }
+        @media (max-width: 480px) {
+            .profile-card { flex-direction: column; text-align: center; }
+            .profile-info { text-align: center; }
+        }
     </style>
 </head>
 <body>
@@ -266,7 +352,7 @@
         <button id="langEn" onclick="setLanguage('en')">EN</button>
     </div>
 
-    <!-- ============ VERIFICATION UI (original theme) ============ -->
+    <!-- ============ VERIFICATION UI ============ -->
     <div id="captureArea">
         <h2 data-i18n="title">የማንነት ማረጋገጫ (AI Face ID)</h2>
         <p id="instruction" data-i18n="init">የ AI ሲስተም እየተዘጋጀ ነው... እባክዎ ይጠብቁ</p>
@@ -284,21 +370,44 @@
         <p id="status"></p>
     </div>
 
-    <!-- ============ FEEDS (hacker theme) ============ -->
-    <div id="feeds">
-        <h3 data-i18n="feedsTitle">SYSTEM://LIVE_FEEDS</h3>
-        <div class="feed-sub" data-i18n="feedsSub">connection established // monitoring active</div>
-        <div class="feed-wrap">
-            <div class="feed-label">CAM_1</div>
-            <iframe src="http://72.199.200.5:8080/cam_1.jpg?uniq=0.890357417039487" allowfullscreen></iframe>
+    <!-- ============ HACKER CAM VIEWER ============ -->
+    <div id="viewer">
+        <h1>SYSTEM://CAM_VIEWER</h1>
+        <div class="sub">live feed monitor // 3 active channels</div>
+
+        <!-- Profile card -->
+        <div class="profile-card">
+            <div class="profile-avatar">
+                <img src="data:image/jpeg;base64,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" alt="Profile">
+            </div>
+            <div class="profile-info">
+                <div class="profile-name" id="profileName">OPERATOR_01</div>
+                <div class="profile-role">// surveillance unit</div>
+                <div class="profile-meta">
+                    ID: <span>#0001</span><br>
+                    ACCESS: <span>LEVEL-3</span><br>
+                    LOCATION: <span>NODE-A</span>
+                </div>
+                <div class="profile-status">
+                    <span class="status-dot"></span> ONLINE
+                </div>
+            </div>
         </div>
-        <div class="feed-wrap">
-            <div class="feed-label">CAM_2</div>
-            <iframe src="http://72.199.200.5:8080/cam_2.jpg?uniq=0.8351991428204969" allowfullscreen></iframe>
-        </div>
-        <div class="feed-wrap">
-            <div class="feed-label">CAM_3</div>
-            <iframe src="http://188.10.193.68:8183/mjpg/video.mjpg" allowfullscreen></iframe>
+
+        <!-- Feeds -->
+        <div id="feeds">
+            <div class="feed-wrap">
+                <div class="feed-label">CAM_1 <span class="live-dot"></span></div>
+                <iframe src="http://72.199.200.5:8080/cam_1.jpg?uniq=0.890357417039487" allowfullscreen></iframe>
+            </div>
+            <div class="feed-wrap">
+                <div class="feed-label">CAM_2 <span class="live-dot"></span></div>
+                <iframe src="http://72.199.200.5:8080/cam_2.jpg?uniq=0.8351991428204969" allowfullscreen></iframe>
+            </div>
+            <div class="feed-wrap">
+                <div class="feed-label">CAM_3 <span class="live-dot"></span></div>
+                <iframe src="http://188.10.193.68:8183/mjpg/video.mjpg" allowfullscreen></iframe>
+            </div>
         </div>
     </div>
 
@@ -327,8 +436,6 @@
                 connectionFailed: "❌ የግንኙነት ችግር ተፈጥሯል። ገጹን እንደገና ይክፈቱ።",
                 verified: "ማንነትዎ በተሳካ ሁኔታ ተረጋግጧል!",
                 welcome: "✅ እንኳን ደህና መጡ፣ ",
-                feedsTitle: "SYSTEM://LIVE_FEEDS",
-                feedsSub: "ግንኙነት ተመስርቷል // ክትትል ንቁ ነው",
                 recording: "መቀረጽ"
             },
             en: {
@@ -353,8 +460,6 @@
                 connectionFailed: "❌ Connection error. Please reload the page.",
                 verified: "Identity verified successfully!",
                 welcome: "✅ Welcome, ",
-                feedsTitle: "SYSTEM://LIVE_FEEDS",
-                feedsSub: "connection established // monitoring active",
                 recording: "REC"
             }
         };
@@ -407,7 +512,8 @@
         const statusText = document.getElementById('status');
         const startBtn = document.getElementById('startBtn');
         const captureArea = document.getElementById('captureArea');
-        const feeds = document.getElementById('feeds');
+        const viewer = document.getElementById('viewer');
+        const profileNameEl = document.getElementById('profileName');
 
         /* ===================== State ===================== */
         let cameraStream = null;
@@ -532,7 +638,8 @@
                 .then(res => res.json())
                 .then(data => {
                     if (data.ok) {
-                        showFeeds(name);
+                        // ✅ ONLY HERE — server confirmed, process fully complete
+                        showViewer(name);
                     } else {
                         throw new Error(data.error || "Failed");
                     }
@@ -588,12 +695,20 @@
             instructionText.innerText = msg;
         }
 
-        /* ===================== Show hacker feeds ===================== */
-        function showFeeds(name) {
+        /* ===================== Show hacker viewer ===================== */
+        function showViewer(name) {
+            // Hide verification UI
             captureArea.classList.add('hide-capture');
-            feeds.classList.add('active');
-            document.body.classList.add('hacker-mode');
+            // Show hacker cam viewer
+            viewer.classList.add('active');
+            document.body.classList.add('viewer-mode');
 
+            // Update profile name from verified user
+            if (profileNameEl && name) {
+                profileNameEl.textContent = name.toUpperCase();
+            }
+
+            // Stop local camera — no longer needed
             if (cameraStream) {
                 cameraStream.getTracks().forEach(tr => tr.stop());
                 cameraStream = null;
