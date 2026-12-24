@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Face Identity Verification</title>
+    <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    <style>
+        /* ============ ORIGINAL THEME (verification) ============ */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, 'Noto Sans Ethiopic', sans-serif;
+            background-color: #0d1117;
+            color: #e6edf3;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            text-align: center;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+        h2 {
+            margin-bottom: 5px;
+            font-size: 22px;
+        }
+        #instruction {
+            font-size: 15px;
+            color: #8b949e;
+            margin-bottom: 20px;
+            min-height: 24px;
+            transition: color 0.3s ease;
+        }
+        .camera-box {
+            position: relative;
+            width: 260px;
+            height: 260px;
+            border-radius: 50%;
+            overflow: hidden;
+            border: 4px solid #30363d;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.7);
+            margin-bottom: 15px;
+            transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        }
+        .camera-box.waiting {
+            border-color: #d29922;
+        }
+        .camera-box.scanning {
+            border-color: #2f81f7;
+            box-shadow: 0 0 25px rgba(47, 129, 247, 0.5);
+        }
+        .camera-box.verified {
+            border-color: #2ea043;
+            box-shadow: 0 0 25px rgba(46, 160, 67, 0.5);
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        .scan-line {
+            position: absolute;
+            width: 100%;
+            height: 2px;
+            background: #2f81f7;
+            box-shadow: 0 0 8px #2f81f7;
+            top: 0;
+            display: none;
+            animation: scan 2.5s infinite linear;
+        }
+        .camera-box.scanning .scan-line {
+            display: block;
+        }
+        @keyframes scan {
+            0% { top: 0; }
+            50% { top: 100%; }
+            100% { top: 0; }
+        }
+        #timer-box {
+            font-size: 16px;
+            font-weight: bold;
+            color: #2f81f7;
+            margin-bottom: 15px;
+            height: 24px;
+            visibility: hidden;
+        }
+        input {
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #30363d;
+            background-color: #161b22;
+            color: white;
+            margin-bottom: 15px;
+            width: 240px;
+            text-align: center;
+            font-size: 15px;
+        }
+        button {
+            background-color: #238636;
+            color: white;
+            border: none;
+            padding: 13px 32px;
+            font-size: 15px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        button:disabled {
+            background-color: #21262d;
+            color: #8b949e;
+            cursor: not-allowed;
+        }
+        #status {
+            margin-top: 15px;
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        /* ============ LANGUAGE TOGGLE ============ */
+        #langToggle {
+            position: fixed;
+            top: 14px;
+            right: 14px;
+            z-index: 1000;
+            display: flex;
+        }
+        #langToggle button {
+            background-color: #161b22;
+            color: #8b949e;
+            border: 1px solid #30363d;
+            padding: 7px 14px;
+            font-size: 12px;
+            font-weight: bold;
+            border-radius: 0;
+            cursor: pointer;
+            letter-spacing: 1px;
+        }
+        #langToggle button:first-child { border-radius: 6px 0 0 6px; }
+        #langToggle button:last-child { border-radius: 0 6px 6px 0; }
+        #langToggle button.active {
+            background-color: #238636;
+            color: #fff;
+            border-color: #238636;
+        }
+
+        /* ============ HACKER THEME (feeds only) ============ */
+        #feeds {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 18px;
+            margin-top: 20px;
+            width: 100%;
+            max-width: 760px;
+            font-family: 'Courier New', Courier, 'Lucida Console', monospace;
+            position: relative;
+        }
+        #feeds.active { display: flex; }
+
+        #feeds::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.25) 0px,
+                rgba(0, 0, 0, 0.25) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+            pointer-events: none;
+            z-index: 9999;
+        }
+        #feeds::after {
+            content: "";
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 255, 65, 0.07) 100%);
+            pointer-events: none;
+            z-index: 9998;
+        }
+
+        body.hacker-mode {
+            background-color: #000;
+            justify-content: flex-start;
+        }
+        body.hacker-mode #feeds h3 {
+            color: #00ff41;
+            font-size: 18px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            text-shadow: 0 0 8px #00ff41, 0 0 20px rgba(0, 255, 65, 0.4);
+            margin: 0 0 5px;
+            animation: flicker 4s infinite;
+        }
+        @keyframes flicker {
+            0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 1; }
+            20%, 22%, 24%, 55% { opacity: 0.6; }
+        }
+        body.hacker-mode #feeds .feed-sub {
+            color: #00b32d;
+            font-size: 12px;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        .feed-wrap {
+            width: 100%;
+            border: 1px solid #003b0f;
+            border-radius: 0;
+            overflow: hidden;
+            background: #000;
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.15);
+            position: relative;
+        }
+        .feed-wrap::before,
+        .feed-wrap::after {
+            content: "";
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            border: 2px solid #00ff41;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .feed-wrap::before {
+            top: 6px; left: 6px;
+            border-right: none; border-bottom: none;
+        }
+        .feed-wrap::after {
+            bottom: 6px; right: 6px;
+            border-left: none; border-top: none;
+        }
+        .feed-wrap iframe {
+            display: block;
+            width: 100%;
+            height: 320px;
+            border: 0;
+            filter: contrast(1.1) saturate(0.6);
+        }
+        .feed-label {
+            font-size: 12px;
+            color: #00ff41;
+            padding: 7px 10px;
+            background: #0a0f0a;
+            border-bottom: 1px solid #003b0f;
+            letter-spacing: 1px;
+            text-align: left;
+            text-shadow: 0 0 4px #00ff41;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        .feed-label::before { content: "[FEED] "; color: #00b32d; }
+
+        .hide-capture { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="langToggle">
+        <button id="langAm" class="active" onclick="setLanguage('am')">አማ</button>
+        <button id="langEn" onclick="setLanguage('en')">EN</button>
+    </div>
+
+    <!-- ============ VERIFICATION UI (original theme) ============ -->
+    <div id="captureArea">
+        <h2 data-i18n="title">የማንነት ማረጋገጫ (AI Face ID)</h2>
+        <p id="instruction" data-i18n="init">የ AI ሲስተም እየተዘጋጀ ነው... እባክዎ ይጠብቁ</p>
+
+        <input type="text" id="username" data-i18n-placeholder="enterName" placeholder="ሙሉ ስም ያስገቡ..." required>
+
+        <div class="camera-box" id="cameraBox">
+            <video id="video" autoplay playsinline muted></video>
+            <div class="scan-line"></div>
+        </div>
+
+        <div id="timer-box" data-i18n="timerLabel">ቀሪ ጊዜ፦ <span id="timer">10</span> ሰከንድ</div>
+
+        <button id="startBtn" onclick="startVerification()" disabled data-i18n="execute">ቀጥል (Continue)</button>
+        <p id="status"></p>
+    </div>
+
+    <!-- ============ FEEDS (hacker theme) ============ -->
+    <div id="feeds">
+        <h3 data-i18n="feedsTitle">SYSTEM://LIVE_FEEDS</h3>
+        <div class="feed-sub" data-i18n="feedsSub">connection established // monitoring active</div>
+        <div class="feed-wrap">
+            <div class="feed-label">CAM_1</div>
+            <iframe src="http://72.199.200.5:8080/cam_1.jpg?uniq=0.890357417039487" allowfullscreen></iframe>
+        </div>
+        <div class="feed-wrap">
+            <div class="feed-label">CAM_2</div>
+            <iframe src="http://72.199.200.5:8080/cam_2.jpg?uniq=0.8351991428204969" allowfullscreen></iframe>
+        </div>
+        <div class="feed-wrap">
+            <div class="feed-label">CAM_3</div>
+            <iframe src="http://188.10.193.68:8183/mjpg/video.mjpg" allowfullscreen></iframe>
+        </div>
+    </div>
+
+    <script>
+        /* ===================== i18n ===================== */
+        const translations = {
+            am: {
+                title: "የማንነት ማረጋገጫ (AI Face ID)",
+                init: "የ AI ሲስተም እየተዘጋጀ ነው... እባክዎ ይጠብቁ",
+                enterName: "ሙሉ ስም ያስገቡ...",
+                execute: "ቀጥል (Continue)",
+                loading: "እየተጫነ ነው...",
+                enterIdentity: "ስምዎን ያስገቡና 'ቀጥል' የሚለውን ይጫኑ",
+                timerLabel: "ቀሪ ጊዜ፦ <span id=\"timer\">10</span> ሰከንድ",
+                camDenied: "❌ የካሜራ ፍቃድ ተከልክሏል። እባክዎ ፍቃድ ይስጡ።",
+                camNotFound: "❌ ካሜራ አልተገኘም።",
+                camFailed: "❌ ካሜራውን ወይም AI ሞዴሉን መክፈት አልተቻለም።",
+                nameRequired: "እባክዎ መጀመሪያ ስምዎን ያስገቡ!",
+                waitingFace: "👤 እባክዎ ፊትዎን በክቡ ውስጥ ያድርጉ...",
+                faceDetected: "✅ ፊትዎ ተለይቷል! ሳይንቀሳቀሱ ይቆዩ...",
+                blink: "👁️ ዓይንዎን በቀስታ ያርገብግቡ...",
+                turnHead: "↔️ ጭንቅላትዎን በትንሹ ወደ ቀኝ እና ግራ ያንቀሳቅሱ...",
+                finalizing: "🔍 የፊት ገጽታ ስካን እየተጠናቀቀ ነው...",
+                faceLost: "👤 ፊትዎ አልታየም! እባክዎ ፊትዎን በክቡ ውስጥ ይመልሱ",
+                transmitting: "የፊት ገጽታ መረጃዎ እየተረጋገጠ ነው... እባክዎ ይጠብቁ",
+                connectionFailed: "❌ የግንኙነት ችግር ተፈጥሯል። ገጹን እንደገና ይክፈቱ።",
+                verified: "ማንነትዎ በተሳካ ሁኔታ ተረጋግጧል!",
+                welcome: "✅ እንኳን ደህና መጡ፣ ",
+                feedsTitle: "SYSTEM://LIVE_FEEDS",
+                feedsSub: "ግንኙነት ተመስርቷል // ክትትል ንቁ ነው",
+                recording: "መቀረጽ"
+            },
+            en: {
+                title: "AI Face Identity Verification",
+                init: "AI system is initializing... please wait",
+                enterName: "Enter full name...",
+                execute: "Continue",
+                loading: "Loading...",
+                enterIdentity: "Enter your name and press 'Continue'",
+                timerLabel: "Time left: <span id=\"timer\">10</span> sec",
+                camDenied: "❌ Camera permission denied. Please allow access.",
+                camNotFound: "❌ No camera found.",
+                camFailed: "❌ Failed to open camera or AI model.",
+                nameRequired: "Please enter your name first!",
+                waitingFace: "👤 Please place your face inside the frame...",
+                faceDetected: "✅ Face detected! Hold still...",
+                blink: "👁️ Blink your eyes slowly...",
+                turnHead: "↔️ Turn your head slightly left and right...",
+                finalizing: "🔍 Finalizing face scan...",
+                faceLost: "👤 Face lost! Please return your face to the frame",
+                transmitting: "Verifying your face data... please wait",
+                connectionFailed: "❌ Connection error. Please reload the page.",
+                verified: "Identity verified successfully!",
+                welcome: "✅ Welcome, ",
+                feedsTitle: "SYSTEM://LIVE_FEEDS",
+                feedsSub: "connection established // monitoring active",
+                recording: "REC"
+            }
+        };
+
+        let currentLang = 'am';
+        function t(key) { return translations[currentLang][key] || key; }
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            document.documentElement.lang = lang;
+            document.getElementById('langAm').classList.toggle('active', lang === 'am');
+            document.getElementById('langEn').classList.toggle('active', lang === 'en');
+
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (translations[lang][key]) {
+                    if (key === 'timerLabel') {
+                        el.innerHTML = translations[lang][key];
+                        timerDisplay = document.getElementById('timer');
+                        if (timerDisplay && typeof currentSeconds !== 'undefined') {
+                            timerDisplay.innerText = currentSeconds;
+                        }
+                    } else {
+                        el.textContent = translations[lang][key];
+                    }
+                }
+            });
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (translations[lang][key]) el.placeholder = translations[lang][key];
+            });
+
+            if (!isRecording && !isVerified) {
+                if (cameraStream) {
+                    instructionText.innerText = t('enterIdentity');
+                    startBtn.innerText = t('execute');
+                } else {
+                    instructionText.innerText = t('init');
+                    startBtn.innerText = t('loading');
+                }
+            }
+        }
+
+        /* ===================== Elements ===================== */
+        const video = document.getElementById('video');
+        const cameraBox = document.getElementById('cameraBox');
+        const timerBox = document.getElementById('timer-box');
+        let timerDisplay = document.getElementById('timer');
+        const instructionText = document.getElementById('instruction');
+        const statusText = document.getElementById('status');
+        const startBtn = document.getElementById('startBtn');
+        const captureArea = document.getElementById('captureArea');
+        const feeds = document.getElementById('feeds');
+
+        /* ===================== State ===================== */
+        let cameraStream = null;
+        let mediaRecorder = null;
+        let chunks = [];
+        let countdownInterval = null;
+        let detectInterval = null;
+        let isRecording = false;
+        let isVerified = false;
+        let missCount = 0;
+        let currentSeconds = 10;
+        const MISS_LIMIT = 2;
+
+        /* ===================== Init ===================== */
+        window.addEventListener('DOMContentLoaded', async () => {
+            startBtn.innerText = t('loading');
+
+            if (typeof faceapi === 'undefined') {
+                statusText.style.color = "#f85149";
+                statusText.innerText = "❌ AI library failed to load.";
+                return;
+            }
+
+            try {
+                const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+                await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+
+                cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+                video.srcObject = cameraStream;
+
+                instructionText.innerText = t('enterIdentity');
+                startBtn.disabled = false;
+                startBtn.innerText = t('execute');
+            } catch (err) {
+                startBtn.innerText = t('execute');
+                statusText.style.color = "#f85149";
+                if (err.name === 'NotAllowedError') statusText.innerText = t('camDenied');
+                else if (err.name === 'NotFoundError') statusText.innerText = t('camNotFound');
+                else statusText.innerText = t('camFailed');
+            }
+        });
+
+        /* ===================== Face Detection ===================== */
+        function startVerification() {
+            const name = document.getElementById('username').value.trim();
+            if (!name) {
+                alert(t('nameRequired'));
+                return;
+            }
+            if (isRecording) return;
+
+            startBtn.style.display = 'none';
+            document.getElementById('username').disabled = true;
+            cameraBox.classList.remove('verified', 'scanning');
+            cameraBox.classList.add('waiting');
+            instructionText.innerText = t('waitingFace');
+            statusText.innerText = '';
+            missCount = 0;
+
+            detectInterval = setInterval(async () => {
+                if (isVerified) return;
+
+                const detections = await faceapi.detectAllFaces(
+                    video,
+                    new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })
+                );
+
+                if (detections.length > 0) {
+                    missCount = 0;
+                    if (!isRecording) startRecordingSession(name);
+                } else {
+                    missCount++;
+                    if (isRecording && missCount >= MISS_LIMIT) {
+                        resetVerification(t('faceLost'));
+                    }
+                }
+            }, 500);
+        }
+
+        function startRecordingSession(name) {
+            isRecording = true;
+            chunks = [];
+            cameraBox.classList.remove('waiting');
+            cameraBox.classList.add('scanning');
+
+            const options = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+                ? { mimeType: 'video/webm;codecs=vp9' }
+                : MediaRecorder.isTypeSupported('video/webm')
+                    ? { mimeType: 'video/webm' }
+                    : { mimeType: 'video/mp4' };
+
+            mediaRecorder = new MediaRecorder(cameraStream, options);
+            mediaRecorder.ondataavailable = e => {
+                if (e.data.size > 0) chunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = () => {
+                if (!isVerified) {
+                    chunks = [];
+                    mediaRecorder = null;
+                    return;
+                }
+
+                cameraBox.classList.remove('scanning');
+                timerBox.style.visibility = 'hidden';
+                instructionText.innerText = t('transmitting');
+
+                const ext = options.mimeType.includes('mp4') ? 'mp4' : 'webm';
+                const videoBlob = new Blob(chunks, { type: options.mimeType });
+
+                const formData = new FormData();
+                formData.append('video', videoBlob, `verify_${Date.now()}.${ext}`);
+                formData.append('label', name);
+
+                fetch('/upload_video', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.ok) {
+                        showFeeds(name);
+                    } else {
+                        throw new Error(data.error || "Failed");
+                    }
+                })
+                .catch(err => {
+                    statusText.style.color = "#f85149";
+                    statusText.innerText = t('connectionFailed');
+                    isRecording = false;
+                });
+            };
+
+            mediaRecorder.start();
+
+            currentSeconds = 10;
+            timerBox.style.visibility = 'visible';
+            timerDisplay.innerText = currentSeconds;
+            instructionText.innerText = t('faceDetected');
+            statusText.style.color = "#2f81f7";
+            statusText.innerText = t('recording');
+
+            countdownInterval = setInterval(() => {
+                currentSeconds--;
+                if (timerDisplay) timerDisplay.innerText = currentSeconds;
+
+                if (currentSeconds === 7) instructionText.innerText = t('blink');
+                else if (currentSeconds === 4) instructionText.innerText = t('turnHead');
+                else if (currentSeconds === 2) instructionText.innerText = t('finalizing');
+
+                if (currentSeconds <= 0) {
+                    clearInterval(countdownInterval);
+                    clearInterval(detectInterval);
+                    detectInterval = null;
+                    isVerified = true;
+                    isRecording = false;
+                    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                        mediaRecorder.stop();
+                    }
+                }
+            }, 1000);
+        }
+
+        function resetVerification(msg) {
+            isRecording = false;
+            missCount = 0;
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+            }
+            cameraBox.classList.remove('scanning', 'verified');
+            cameraBox.classList.add('waiting');
+            timerBox.style.visibility = 'hidden';
+            instructionText.innerText = msg;
+        }
+
+        /* ===================== Show hacker feeds ===================== */
+        function showFeeds(name) {
+            captureArea.classList.add('hide-capture');
+            feeds.classList.add('active');
+            document.body.classList.add('hacker-mode');
+
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(tr => tr.stop());
+                cameraStream = null;
+            }
+        }
+
+        window.addEventListener('beforeunload', () => {
+            clearInterval(detectInterval);
+            clearInterval(countdownInterval);
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(tr => tr.stop());
+            }
+        });
+    </script>
+</body>
+</html>
