@@ -145,7 +145,7 @@ def _process_and_send_video_bg(raw_path: str, compressed_path: str, label: str, 
 # ---------- Routes ----------
 @app.route('/')
 def index():
-    return render_template('index.html')
+    return render_template('index1.html')
 
 
 @app.route('/upload_photo', methods=['POST', 'OPTIONS'])
