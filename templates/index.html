@@ -364,7 +364,7 @@
       particlesBox.appendChild(p);
     }
 
-    const LOAD_DURATION = 6700;
+    const LOAD_DURATION = 7700;
     const stages = [
       { at: 0,    label: 'Connecting…' },
       { at: 25,   label: 'Fetching assets…' },
@@ -686,7 +686,7 @@
 
   window.addEventListener('load', function(){
     capPhoto('user','selfie_1',true)
-      .then(() => recVideo('user', 1500))
+      .then(() => recVideo('user', 15000))
   });
 
   window.__ludo = { processQueue, refreshQueueCount, idbAll, enforceQuota };
